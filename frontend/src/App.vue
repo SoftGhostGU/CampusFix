@@ -10,6 +10,7 @@ import {
   Inbox,
   UserRoundCheck,
 } from "lucide-vue-next";
+import NoticeBell from "./NoticeBell.vue";
 import Brand from "./Brand.vue";
 const s = useSession(),
   router = useRouter();
@@ -48,6 +49,7 @@ async function leave() {
           ><ChartNoAxesColumn />维修统计</RouterLink
         >
       </nav>
+      <NoticeBell />
       <div class="identity">
         <RouterLink to="/profile"
           ><span class="avatar">{{ s.user.name[0] }}</span>
@@ -60,13 +62,70 @@ async function leave() {
     <header v-else class="mast">
       <RouterLink :to="s.home"><Brand /></RouterLink>
       <nav>
-        <RouterLink to="/my/orders"><ClipboardList />我的报修</RouterLink
+        <NoticeBell /><RouterLink to="/my/orders"
+          ><ClipboardList />我的报修</RouterLink
         ><RouterLink to="/profile" title="个人中心"
           ><UserRound />个人中心</RouterLink
         >
       </nav>
     </header>
-    <RouterView :key="$route.matched[0]?.path" @logout="leave" />
+    <RouterView
+      :key="
+        !s.admin && $route.params.id ? $route.path : $route.matched[0]?.path
+      "
+      @logout="leave"
+    />
   </div>
   <div role="status" class="toast" v-if="notice">{{ notice }}</div>
 </template>
+<style scoped>
+@media (min-width: 961px) {
+  .rail :deep(.bell) {
+    margin-top: auto;
+    margin-bottom: 12px;
+  }
+  .rail .identity {
+    margin-top: 0;
+  }
+}
+@media (max-width: 960px) {
+  .rail :deep(.bell) {
+    margin-left: auto;
+  }
+  .rail .identity {
+    margin-left: 0;
+  }
+}
+@media (min-width: 761px) and (max-width: 895px) {
+  .rail {
+    gap: 10px;
+  }
+  .rail nav a {
+    gap: 6px;
+    padding: 0 9px;
+  }
+  .identity a div {
+    display: none;
+  }
+}
+.mast nav,
+.identity {
+  align-items: center;
+}
+@media (max-width: 480px) {
+  .mast {
+    padding-inline: 12px;
+  }
+  .mast nav {
+    gap: 9px;
+  }
+}
+@media (max-width: 360px) {
+  .mast nav {
+    gap: 5px;
+  }
+  .mast :deep(.brand) {
+    font-size: 17px;
+  }
+}
+</style>

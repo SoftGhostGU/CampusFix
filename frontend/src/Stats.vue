@@ -2,7 +2,9 @@
 import { ref, reactive, computed, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ChevronRight } from "lucide-vue-next";
+import { onOrderChange } from "./live";
+import { toast } from "./shared";
+import { Download, ChevronRight } from "lucide-vue-next";
 import OrderSummary from "./OrderSummary.vue";
 import { useSession, api, day, message } from "./shared";
 const route = useRoute();
@@ -18,17 +20,17 @@ const s = useSession(),
     building: param("building", ""),
   });
 let token = 0;
-async function load() {
+async function load(background = false) {
   const t = ++token;
   err.value = "";
-  data.value = null;
+  if (!background) data.value = null;
   const n = (Date.parse(filter.to) - Date.parse(filter.from)) / 86400000;
   if (!Number.isFinite(n) || n < 0 || n > 365) {
     err.value = "请选择有效日期范围，最长 366 天";
     return;
   }
   const params = { ...filter };
-  router.replace({ path: route.path, query: params });
+  if (!background) router.replace({ path: route.path, query: params });
   try {
     const res = await api.get("/stats/repairs", { params });
     if (token === t) data.value = res.data;
@@ -36,7 +38,8 @@ async function load() {
     if (token === t) err.value = message(e);
   }
 }
-watch(filter, load, { immediate: true });
+onOrderChange(() => load(true));
+watch(filter, () => load(), { immediate: true });
 const daily = computed(() => {
   const counts = Object.fromEntries(
     data.value.daily.map((d) => [d.dayKey, d.n]),
@@ -52,10 +55,63 @@ const daily = computed(() => {
 });
 const max = computed(() => Math.max(1, ...daily.value.map((d) => d.n)));
 const queue = (extra) => ({ path: s.home, query: { ...filter, ...extra } });
+
+const pct = (n, total) => (total ? ((100 * n) / total).toFixed(1) + "%" : "—");
+const service = computed(() => {
+  const v = data.value.service;
+  return {
+    平均接单用时: v.averageMinutes == null ? "—" : v.averageMinutes + " 分钟",
+    按时接单率: pct(v.onTime, v.responded),
+    按时完工率: pct(v.finishedOnTime, data.value.completed),
+  };
+});
+const matrix = computed(() => {
+  const counts = new Map(
+    data.value.heatmap.map((r) => [r.building + "|" + r.category, r.n]),
+  );
+  return (filter.building ? [filter.building] : s.options.buildings).map(
+    (building) => ({
+      building,
+      values: s.options.categories.map(
+        (c) => counts.get(building + "|" + c) || 0,
+      ),
+    }),
+  );
+});
+const peak = computed(() => Math.max(1, ...data.value.heatmap.map((r) => r.n)));
+const exporting = ref(false);
+async function download() {
+  exporting.value = true;
+  try {
+    const snapshot = {
+      data: data.value,
+      range: { ...filter },
+      daily: daily.value,
+      matrix: matrix.value,
+      categories: s.options.categories,
+      service: service.value,
+    };
+    const { exportStats } = await import("./exportStats");
+    await exportStats(snapshot);
+  } catch {
+    toast("导出失败，请重试");
+  } finally {
+    exporting.value = false;
+  }
+}
 </script>
 <template>
   <main class="stats">
-    <h1>维修统计</h1>
+    <div class="summaryHead">
+      <h1>维修统计</h1>
+      <button
+        class="export"
+        :disabled="!data || exporting || !!err"
+        @click="download"
+      >
+        <Download :size="16" />{{ exporting ? "正在导出…" : "导出 Excel" }}
+      </button>
+    </div>
     <div class="scope">
       <select aria-label="楼栋" v-model="filter.building">
         <option value="">全部楼栋</option>
@@ -69,7 +125,7 @@ const queue = (extra) => ({ path: s.home, query: { ...filter, ...extra } });
       />
     </div>
     <p v-if="err" class="error" role="alert">
-      {{ err }} <button type="button" @click="load">重试</button>
+      {{ err }} <button type="button" @click="load()">重试</button>
     </p>
     <div
       v-else-if="!data"
@@ -98,6 +154,15 @@ const queue = (extra) => ({ path: s.home, query: { ...filter, ...extra } });
             >{{ data.reviewCount }} 条评价</small
           >
         </div>
+      </div>
+      <div class="service">
+        <span v-for="(value, k) in service" :key="k"
+          >{{ k }} <b>{{ value }}</b></span
+        >
+        <RouterLink :to="queue({ attention: 'risk' })"
+          >即将超时 {{ data.service.soon }} · 已超时 {{ data.service.overdue }}
+          <ChevronRight :size="14"
+        /></RouterLink>
       </div>
       <div class="charts">
         <section>
@@ -184,6 +249,54 @@ const queue = (extra) => ({ path: s.home, query: { ...filter, ...extra } });
             </tbody>
           </table>
         </section>
+        <section class="matrix">
+          <div class="summaryHead">
+            <h2>楼栋故障热力图</h2>
+            <small>少 <i></i> 多</small>
+          </div>
+          <div class="heat">
+            <table aria-label="楼栋故障热力图">
+              <thead>
+                <tr>
+                  <th scope="col">楼栋</th>
+                  <th v-for="c in s.options.categories" :key="c" scope="col">
+                    {{ c }}
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in matrix" :key="row.building">
+                  <th scope="row">{{ row.building }}</th>
+                  <td v-for="(n, i) in row.values" :key="i">
+                    <RouterLink
+                      v-if="n"
+                      :aria-label="
+                        row.building +
+                        ' ' +
+                        s.options.categories[i] +
+                        ' ' +
+                        n +
+                        ' 单'
+                      "
+                      :to="
+                        queue({
+                          building: row.building,
+                          category: s.options.categories[i],
+                        })
+                      "
+                      :style="{
+                        '--intensity': Math.ceil((n / peak) * 82 + 12) + '%',
+                      }"
+                      :class="{ deep: n / peak > 0.54 }"
+                      >{{ n }}</RouterLink
+                    >
+                    <span v-else>0</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
         <section class="waiting">
           <div class="summaryHead">
             <h2>等待派单</h2>
@@ -213,12 +326,100 @@ const queue = (extra) => ({ path: s.home, query: { ...filter, ...extra } });
 .breakdowns section {
   min-width: 0;
 }
+.matrix,
 .waiting {
   grid-column: 1 / -1;
 }
 @media (max-width: 960px) {
   .breakdowns {
     grid-template-columns: 1fr;
+  }
+}
+</style>
+<style scoped>
+.export {
+  font-size: 13px;
+  color: var(--pine);
+  padding: 7px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+.export:hover {
+  background: var(--accent);
+}
+.service {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 28px;
+  padding: 16px 0;
+  border-bottom: 1px solid var(--rule);
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.service b {
+  margin-left: 5px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.service a {
+  color: var(--pine);
+  margin-left: auto;
+}
+.heat {
+  overflow: auto;
+}
+.heat table {
+  width: 100%;
+  table-layout: fixed;
+  min-width: 400px;
+  font-size: 13px;
+  border-spacing: 3px;
+  border-collapse: separate;
+  text-align: center;
+}
+.heat th {
+  font-weight: 500;
+  white-space: nowrap;
+  padding: 6px 0;
+  color: var(--muted-foreground);
+}
+.heat th:first-child {
+  width: 88px;
+  text-align: left;
+}
+.heat td > * {
+  display: block;
+  line-height: 32px;
+  border-radius: 4px;
+  background: var(--sidebar);
+  font-variant-numeric: tabular-nums;
+  color: var(--muted-foreground);
+}
+.heat td a {
+  background: color-mix(in srgb, #28634e var(--intensity), #f0f7f2);
+  color: #122b21;
+  font-weight: 550;
+}
+.heat td a.deep {
+  color: #fff;
+}
+.heat td a:hover {
+  box-shadow: inset 0 0 0 2px var(--foreground);
+}
+.summaryHead small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.summaryHead i {
+  width: 60px;
+  height: 9px;
+  background: linear-gradient(90deg, #e8f1ea, #28634e);
+}
+@media (max-width: 650px) {
+  .service a {
+    margin-left: 0;
   }
 }
 </style>

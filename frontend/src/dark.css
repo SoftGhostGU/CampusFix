@@ -1,0 +1,113 @@
+:root[data-theme="dark"],
+[data-theme="dark"] .office {
+  color-scheme: dark;
+  --background: #131b19;
+  --card: #192421;
+  --foreground: #e2ebe6;
+  --card-foreground: var(--foreground);
+  --primary: #99d6b7;
+  --primary-foreground: #112a1e;
+  --accent: #283e35;
+  --accent-foreground: #ddf0e3;
+  --sidebar: #17201e;
+  --sidebar-accent: var(--accent);
+  --secondary: #24332e;
+  --secondary-foreground: var(--foreground);
+  --muted: var(--secondary);
+  --muted-foreground: #a9bcb4;
+  --destructive: #fa9480;
+  --border: #31423b;
+  --input: #455c52;
+  --popover: var(--card);
+  --popover-foreground: var(--foreground);
+  --ring: var(--primary);
+}
+[data-theme="dark"] {
+  & .office,
+  & .drawer {
+    background: var(--background);
+  }
+  & .identity,
+  & .drawer {
+    border-color: var(--rule);
+  }
+  & .columns,
+  & .charts a span {
+    background: var(--secondary);
+  }
+  & .rail nav a:not(.active),
+  & .tabs button:not([aria-pressed="true"]),
+  & .tabs span,
+  & .place,
+  & .office time,
+  & .person,
+  & .subject small,
+  & .office .columns,
+  & .timeline li,
+  & .timeline time,
+  & ::placeholder {
+    color: var(--muted-foreground);
+  }
+  & .ticket:hover:not(:disabled),
+  & .rail nav a:hover,
+  & .ticket[aria-current="true"],
+  & .types button[data-state="on"],
+  & .outcome,
+  & .avatar {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+  & .ticket[aria-current="true"] {
+    border-color: var(--rule);
+    box-shadow: inset 3px 0 var(--pine);
+  }
+  & .credential input {
+    color: var(--foreground);
+    background: var(--card);
+  }
+  & .primary,
+  & .tracker .reached span,
+  & .timeline li:first-child .point {
+    color: var(--primary-foreground);
+  }
+  & .primary:hover:not(:disabled) {
+    background: #ace3c6;
+    color: var(--primary-foreground);
+  }
+  & .risk[aria-pressed="true"] {
+    background: #493821;
+    color: #ffce83;
+  }
+  & .error,
+  & .withdraw,
+  & .logout {
+    color: var(--destructive);
+  }
+  & .charts i {
+    background: var(--primary);
+  }
+  & .status {
+    background: #313b37;
+    color: #bbc8c3;
+  }
+  & .PENDING {
+    background: #43341e;
+    color: #ffcd81;
+  }
+  & .ASSIGNED {
+    background: #332c45;
+    color: #d5b7ff;
+  }
+  & .IN_PROGRESS {
+    background: #1f3946;
+    color: #9fd4f2;
+  }
+  & .COMPLETED {
+    background: #1d3c2f;
+    color: #a4e5bb;
+  }
+  & .target.soon strong,
+  & .subject b.soon {
+    color: #f4bc77;
+  }
+}

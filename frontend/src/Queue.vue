@@ -25,6 +25,7 @@ import {
   RefreshCw,
 } from "lucide-vue-next";
 import { api, labels, useSession, title, stamp, day, message } from "./shared";
+import { onOrderChange } from "./live";
 import Detail from "./Detail.vue";
 import Status from "./Status.vue";
 const s = useSession(),
@@ -86,6 +87,7 @@ watch(
   },
   { immediate: true },
 );
+onOrderChange(load);
 onMounted(() => window.addEventListener("focus", load));
 onUnmounted(() => {
   clearTimeout(timer);
@@ -121,6 +123,7 @@ useEventListener(
   "keydown",
   (event) => {
     if (event.key !== "Escape" || event.isComposing || event.repeat) return;
+    if (document.querySelector("dialog[open]")) return;
     if (selected.value && !range.value && !event.defaultPrevented) close();
   },
   { capture: true },
@@ -148,6 +151,14 @@ function act(o) {
           {{ s.admin ? "维修工单" : "我的报修" }}
           <span class="qty">{{ data.total }}</span>
         </h1>
+        <button
+          v-if="s.admin"
+          class="risk"
+          :aria-pressed="filters.attention === 'risk'"
+          @click="update({ attention: filters.attention ? '' : 'risk' })"
+        >
+          时限预警
+        </button>
         <button
           v-if="s.admin"
           class="refresh"
@@ -277,7 +288,12 @@ function act(o) {
         >
           <span class="subject"
             ><strong>{{ title(o) }}</strong
-            ><small>{{ o.orderNo }}</small></span
+            ><small
+              >{{ o.orderNo }}
+              <b v-if="s.admin && o.attention" :class="o.attention">{{
+                o.attention === "soon" ? "即将超时" : "已超时"
+              }}</b></small
+            ></span
           >
           <span class="place">{{ o.building }} · {{ o.room }}</span>
           <Status
@@ -335,3 +351,36 @@ function act(o) {
     />
   </main>
 </template>
+<style scoped>
+.risk {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted-foreground);
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.risk[aria-pressed="true"] {
+  background: #fff1dc;
+  color: #82430a;
+}
+.overdue,
+.soon {
+  font-size: 11px;
+  font-weight: 500;
+  margin-left: 3px;
+}
+.overdue {
+  color: var(--destructive);
+}
+.soon {
+  color: #a56100;
+}
+@media (max-width: 480px) {
+  .heading {
+    gap: 4px;
+  }
+  .risk {
+    padding: 3px;
+  }
+}
+</style>

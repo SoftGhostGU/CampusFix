@@ -22,16 +22,17 @@ import {
   X,
   MapPin,
   Star,
-  Maximize2,
   Check,
   UserRound,
-  Images,
   History,
   CheckCheck,
   Undo2,
   Send,
 } from "lucide-vue-next";
 import { api, useSession, stamp, title, message, toast } from "./shared";
+import OrderPhotos from "./OrderPhotos.vue";
+import PhotoPicker from "./PhotoPicker.vue";
+import { onOrderChange } from "./live";
 import Status from "./Status.vue";
 const emit = defineEmits(["close", "changed"]);
 const s = useSession(),
@@ -47,8 +48,9 @@ const o = ref(null),
   result = ref(""),
   rating = ref(0),
   content = ref(""),
-  expanded = ref(false),
-  imageFailed = ref(false);
+  photos = ref([]),
+  working = ref(false),
+  percent = ref(0);
 const mine = computed(() => o.value?.assignee_id === s.user.id);
 const canAct = computed(
   () =>
@@ -78,7 +80,9 @@ useDraftGuard(
       result.value.trim() ||
       content.value.trim() ||
       rating.value ||
-      assignee.value,
+      assignee.value ||
+      photos.value.length ||
+      working.value,
     ),
   () => busy.value,
 );
@@ -98,6 +102,9 @@ async function load() {
     if (current === request) error.value = message(e);
   }
 }
+onOrderChange((ids) => {
+  if (!ids || ids.has(+id)) load();
+});
 onMounted(() => {
   load();
   if (!s.admin)
@@ -116,18 +123,32 @@ onUnmounted(() => {
   window.removeEventListener("focus", load);
 });
 async function act(action) {
-  if (busy.value) return;
+  if (busy.value || working.value) return;
   ++request;
   busy.value = true;
   error.value = "";
   try {
-    const { data } = await api.post(url + "/" + action, {
+    const payload = {
       version: o.value.version,
       assigneeId: assignee.value || null,
       resultDesc: result.value.trim(),
       rating: rating.value,
       content: content.value.trim(),
+    };
+    const upload = action === "complete" && photos.value.length > 0;
+    const body = upload ? new FormData() : payload;
+    if (upload) {
+      body.append("version", payload.version);
+      body.append("resultDesc", payload.resultDesc);
+      photos.value.forEach((file) => body.append("image", file));
+    }
+    percent.value = 0;
+    const { data } = await api.post(url + "/" + action, body, {
+      timeout: upload ? 90000 : 15000,
+      onUploadProgress: (e) =>
+        (percent.value = Math.round((e.progress || 0) * 100)),
     });
+    photos.value = [];
     result.value = "";
     content.value = "";
     rating.value = 0;
@@ -188,6 +209,17 @@ function back() {
             ><i /><UserRound />{{ o.reporter }}</template
           >
         </div>
+        <p
+          v-if="step >= 0 && step < 3 && o.dueAt"
+          class="target"
+          :class="o.attention"
+        >
+          {{ o.priority }} · {{ step === 2 ? "完工" : "接单" }}期限
+          {{ stamp(o.dueAt) }}
+          <strong v-if="o.attention">{{
+            o.attention === "overdue" ? "已超时" : "即将超时"
+          }}</strong>
+        </p>
         <div class="tracker" v-if="!s.admin && step >= 0">
           <Progress
             aria-label="报修处理阶段"
@@ -218,27 +250,7 @@ function back() {
             o.description.slice(title(o).length).replace(/^[，。！；,\s]+/, "")
           }}
         </p>
-        <section v-if="o.hasImage">
-          <h2><Images />现场照片</h2>
-          <p v-if="imageFailed" role="alert" class="error">
-            照片加载失败
-            <button type="button" @click="imageFailed = false">重新加载</button>
-          </p>
-          <button
-            v-else
-            class="photo"
-            :class="{ expanded }"
-            :aria-expanded="expanded"
-            @click="expanded = !expanded"
-            aria-label="切换原图"
-          >
-            <img
-              :src="'/api' + url + '/image'"
-              alt="报修现场"
-              @error="imageFailed = true"
-            /><Maximize2 />
-          </button>
-        </section>
+        <OrderPhotos :order="o" />
         <section>
           <h2><History />处理记录</h2>
           <ol class="timeline">
@@ -347,10 +359,22 @@ function back() {
               rows="2"
               placeholder="填写处理方式和维修结果（至少 5 个字）"
           /></label>
+          <PhotoPicker
+            v-model="photos"
+            v-model:working="working"
+            :disabled="busy"
+            compact
+          />
+          <progress
+            v-if="busy && photos.length"
+            aria-label="完工照片上传进度"
+            :value="percent"
+            max="100"
+          ></progress>
           <Button
             type="submit"
             class="primary"
-            :disabled="busy || result.trim().length < 5"
+            :disabled="busy || working || result.trim().length < 5"
             ><CheckCheck />确认完成维修</Button
           >
         </form>
@@ -358,3 +382,23 @@ function back() {
     </template>
   </article>
 </template>
+<style scoped>
+.target {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.target.soon strong {
+  color: #b46700;
+}
+.target.overdue strong {
+  color: var(--destructive);
+}
+progress {
+  width: 100%;
+  accent-color: var(--pine);
+}
+.drawer .detailBody:has(.target) :deep(.photo img) {
+  height: clamp(120px, 16vh, 180px);
+}
+</style>

@@ -1,6 +1,6 @@
 {
  "name": "campusfix",
- "version": "1.1.0",
+ "version": "1.3.0",
  "private": true,
  "type": "module",
  "scripts": {
@@ -23,7 +23,8 @@
   "tw-animate-css": "^1.5.0",
   "typescript": "^5.9.3",
   "vue": "^3.5.17",
-  "vue-router": "^4.5.1"
+  "vue-router": "^4.5.1",
+  "write-excel-file": "^4.1.17"
  },
  "devDependencies": {
   "@playwright/test": "^1.56.1",

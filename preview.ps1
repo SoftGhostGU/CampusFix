@@ -40,7 +40,13 @@ if (!(Test-CampusPort 8717)) {
   Start-Process -FilePath (Get-Command mvn.cmd).Source -ArgumentList 'clean','spring-boot:run' -WorkingDirectory "$PSScriptRoot\backend" -WindowStyle Hidden -RedirectStandardOutput "$homeDir\server.log" -RedirectStandardError "$homeDir\server-error.log"
   Remove-Item Env:DB_PASSWORD
 }
-if (!(Test-Path -LiteralPath 'frontend\node_modules')) {Push-Location frontend; npm.cmd ci; Pop-Location}
+if (!(Test-Path -LiteralPath 'frontend\node_modules\write-excel-file')) {
+  Push-Location frontend
+  try {
+    if (Test-Path -LiteralPath node_modules) { npm.cmd install } else { npm.cmd ci }
+    if ($LASTEXITCODE) { throw 'Unable to install frontend dependencies.' }
+  } finally { Pop-Location }
+}
 if (!(Test-CampusPort 5173)) {
   Start-Process -FilePath (Get-Command node.exe).Source -ArgumentList 'node_modules/vite/bin/vite.js' -WorkingDirectory "$PSScriptRoot\frontend" -WindowStyle Hidden -RedirectStandardOutput "$homeDir\vite.log" -RedirectStandardError "$homeDir\vite-error.log"
 }

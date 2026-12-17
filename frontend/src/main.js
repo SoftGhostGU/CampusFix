@@ -12,6 +12,10 @@ import Stats from "./Stats.vue";
 import "@fontsource-variable/noto-sans-sc";
 import "./theme.css";
 import "./style.css";
+import "./dark.css";
+
+document.documentElement.dataset.theme =
+  localStorage.getItem("campusfix:theme") || "light";
 
 const app = createApp(App).use(createPinia());
 const session = useSession();

@@ -1,4 +1,5 @@
 <script setup>
+import { onOrderChange } from "./live";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { reactive, ref, onMounted } from "vue";
@@ -38,6 +39,7 @@ async function loadRecent() {
   }
 }
 onMounted(loadRecent);
+onOrderChange(loadRecent);
 useDraftGuard(
   () =>
     Object.keys(fields).some((key) => fields[key] !== (s.user?.[key] ?? "")),
