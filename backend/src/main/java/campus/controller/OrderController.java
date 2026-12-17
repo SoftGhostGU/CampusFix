@@ -45,8 +45,10 @@ public class OrderController {
     }
 
     @GetMapping("/repair_orders/{id}/image")
-    public ResponseEntity<byte[]> image(Principal user, @PathVariable long id) {
-        OrderImage image = queries.image(user.getName(), id);
+    public ResponseEntity<byte[]> image(Principal user, @PathVariable long id,
+                                        @RequestParam(defaultValue = "before") String stage,
+                                        @RequestParam(defaultValue = "0") int index) {
+        OrderImage image = queries.image(user.getName(), id, stage, index);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .contentType(MediaType.parseMediaType(image.mime())).body(image.content());
     }
@@ -54,11 +56,25 @@ public class OrderController {
     @PostMapping("/repair_orders")
     @ResponseStatus(HttpStatus.CREATED)
     public Map<String, Object> create(Principal user, @ModelAttribute OrderForm form,
-                                       @RequestParam MultipartFile image) {
+                                       @RequestParam List<MultipartFile> image) {
         return orders.create(user.getName(), form, image);
     }
 
-    @PostMapping("/repair_orders/{id}/{action}")
+    @GetMapping("/repair_orders/duplicates")
+    public Map<String, Object> duplicates(Principal user, @RequestParam String building,
+                                           @RequestParam String room, @RequestParam String category) {
+        return queries.duplicates(user.getName(), building, room, category);
+    }
+
+    @PostMapping(value = "/repair_orders/{id}/complete", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public Map<String, Object> complete(Principal user, @PathVariable long id,
+                                       @RequestParam int version, @RequestParam String resultDesc,
+                                       @RequestParam List<MultipartFile> image) {
+        return orders.change(user.getName(), id, "complete",
+                new OrderChange(version, null, resultDesc, null, null), image);
+    }
+
+    @PostMapping(value = "/repair_orders/{id}/{action}", consumes = MediaType.APPLICATION_JSON_VALUE)
     public Map<String, Object> change(Principal user, @PathVariable long id, @PathVariable String action,
                                       @RequestBody OrderChange change) {
         return orders.change(user.getName(), id, action, change);

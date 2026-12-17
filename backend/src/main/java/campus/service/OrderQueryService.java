@@ -42,8 +42,14 @@ public class OrderQueryService {
                 .orElseThrow(() -> new ApiException(NOT_FOUND, "未找到工单"));
     }
 
-    public OrderImage image(String username, long id) {
-        return orders.image(users.actor(username), id)
+    public Map<String, Object> duplicates(String username, String building, String room, String category) {
+        return queries.duplicates(users.actor(username), building, room.strip(), category);
+    }
+
+    public OrderImage image(String username, long id, String stage, int index) {
+        require(("before".equals(stage) || "after".equals(stage)) && index >= 0 && index < 5,
+                BAD_REQUEST, "照片序号无效");
+        return orders.image(users.actor(username), id, stage, index)
                 .orElseThrow(() -> new ApiException(NOT_FOUND, "未找到现场照片"));
     }
 }

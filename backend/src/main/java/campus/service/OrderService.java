@@ -23,11 +23,13 @@ public class OrderService {
     private final UserRepository users;
     private final OrderRepository orders;
     private final ImageService images;
+    private final NoticeService notices;
 
-    public OrderService(UserRepository users, OrderRepository orders, ImageService images) {
+    public OrderService(UserRepository users, OrderRepository orders, ImageService images, NoticeService notices) {
         this.users = users;
         this.orders = orders;
         this.images = images;
+        this.notices = notices;
     }
 
     public Map<String, List<String>> options() {
@@ -36,7 +38,7 @@ public class OrderService {
 
     // A concurrent retry may wait for the first insert. Read its committed photo and log afterwards.
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Map<String, Object> create(String username, OrderForm form, MultipartFile file) {
+    public Map<String, Object> create(String username, OrderForm form, List<MultipartFile> files) {
         Actor actor = users.actor(username);
         require(!actor.admin(), FORBIDDEN, "仅普通用户可以提交报修");
         require(form.requestId() != null && form.requestId().matches("[A-Za-z0-9-]{8,64}"),
@@ -46,27 +48,41 @@ public class OrderService {
         require(!form.room().isEmpty() && form.room().length() <= 20, BAD_REQUEST, "请填写有效的房间号");
         require(form.description().length() >= 5 && form.description().length() <= 500,
                 BAD_REQUEST, "故障描述请填写 5–500 个字");
-        OrderImage image = images.decode(file);
+        var photos = images.decodeAll(files);
         long id = orders.insertOrFind(actor.id(), form);
-        Optional<OrderImage> existing = orders.image(actor, id);
-        if (existing.isPresent()) {
-            var prior = detail(actor, id);
+        var prior = detail(actor, id);
+        if ((int) prior.get("beforeCount") > 0) {
             require(form.building().equals(prior.get("building")) && form.room().equals(prior.get("room"))
                     && form.category().equals(prior.get("category")) && form.description().equals(prior.get("description"))
-                    && Arrays.equals(existing.get().content(), image.content()), CONFLICT, "提交内容已变化，请核对原工单");
+                    && form.priority().name().equals(prior.get("priority"))
+                    && (int) prior.get("beforeCount") == photos.size(), CONFLICT, "提交内容已变化，请核对原工单");
+            for (int i = 0; i < photos.size(); i++) {
+                var old = orders.image(actor, id, "before", i);
+                require(old.isPresent() && Arrays.equals(old.get().content(), photos.get(i).content()),
+                        CONFLICT, "照片已变化，请核对原工单");
+            }
             return prior;
         }
-        orders.saveImage(id, image);
+        orders.saveTargets(id, form.priority());
+        orders.saveImages(id, "before", photos);
         orders.log(id, actor.id(), "create", "提交报修");
+        notices.record(id, actor.id(), "create");
         return detail(actor, id);
     }
 
     @Transactional
     public Map<String, Object> change(String username, long id, String action, OrderChange change) {
+        return change(username, id, action, change, List.of());
+    }
+
+    @Transactional
+    public Map<String, Object> change(String username, long id, String action, OrderChange change,
+                                       List<MultipartFile> files) {
         Actor actor = users.actor(username);
         var state = orders.state(actor, id).orElseThrow(() -> new ApiException(NOT_FOUND, "未找到工单"));
         if ("review".equals(action)) {
             review(actor, id, state.status(), change);
+            notices.record(id, actor.id(), "review");
             return detail(actor, id);
         }
 
@@ -104,9 +120,12 @@ public class OrderService {
         }
         require(state.status().canMoveTo(next), CONFLICT, CONFLICT_MESSAGE);
         require(change.version() != null, BAD_REQUEST, "缺少工单版本，请刷新");
+        var photos = files.isEmpty() ? List.<OrderImage>of() : images.decodeAll(files);
         require(orders.update(id, change.version(), state.status(), next, assignee, result),
                 CONFLICT, CONFLICT_MESSAGE);
+        if (!photos.isEmpty()) orders.saveImages(id, "after", photos);
         orders.log(id, actor.id(), action, note);
+        notices.record(id, actor.id(), action);
         return detail(actor, id);
     }
 

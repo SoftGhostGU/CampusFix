@@ -37,6 +37,9 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain chain(HttpSecurity http) throws Exception {
         return http.authorizeHttpRequests(auth -> auth
+                        // Only the server's completion dispatch can outlive the authenticated session.
+                        .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC
+                                && "/api/notices/stream".equals(request.getServletPath())).permitAll()
                         .requestMatchers("/api/auth/csrf", "/error").permitAll()
                         .requestMatchers("/api/admins", "/api/stats/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

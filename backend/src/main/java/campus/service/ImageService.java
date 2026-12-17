@@ -5,6 +5,7 @@ import campus.exception.ApiException;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.Locale;
+import java.util.List;
 import java.util.Set;
 import javax.imageio.ImageIO;
 import javax.imageio.stream.MemoryCacheImageInputStream;
@@ -16,6 +17,11 @@ import static org.springframework.http.HttpStatus.*;
 @Service
 public class ImageService {
     private static final String INVALID = "请选择有效的 JPG 或 PNG 图片";
+
+    public List<OrderImage> decodeAll(List<MultipartFile> files) {
+        require(files != null && !files.isEmpty() && files.size() <= 5, BAD_REQUEST, "每次请上传 1–5 张照片");
+        return files.stream().map(this::decode).toList();
+    }
 
     public OrderImage decode(MultipartFile file) {
         require(!file.isEmpty(), BAD_REQUEST, "请上传现场照片");

@@ -11,6 +11,22 @@ CREATE TABLE IF NOT EXISTS repair_orders (
  UNIQUE(reporter_id,request_id),INDEX(status,created_time),INDEX(assignee_id,status),INDEX(reporter_id,created_time)
 );
 CREATE TABLE IF NOT EXISTS order_images(order_id BIGINT PRIMARY KEY, mime VARCHAR(30),content MEDIUMBLOB NOT NULL, FOREIGN KEY(order_id) REFERENCES repair_orders(id));
+-- Keep the first report photo in order_images for compatibility with existing installations.
+CREATE TABLE IF NOT EXISTS order_photos (
+ order_id BIGINT NOT NULL, stage VARCHAR(8) NOT NULL, position_no TINYINT NOT NULL,
+ mime VARCHAR(30) NOT NULL, content MEDIUMBLOB NOT NULL,
+ PRIMARY KEY(order_id,stage,position_no), FOREIGN KEY(order_id) REFERENCES repair_orders(id)
+);
+CREATE TABLE IF NOT EXISTS order_targets (
+ order_id BIGINT PRIMARY KEY, priority CHAR(2) NOT NULL, response_minutes INT NOT NULL,
+ completion_minutes INT NOT NULL, FOREIGN KEY(order_id) REFERENCES repair_orders(id)
+);
+CREATE TABLE IF NOT EXISTS order_notices (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT, order_id BIGINT NOT NULL, kind VARCHAR(24) NOT NULL,
+ actor_id BIGINT, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(order_id) REFERENCES repair_orders(id), FOREIGN KEY(actor_id) REFERENCES users(id),
+ UNIQUE(order_id,kind)
+);
 CREATE TABLE IF NOT EXISTS order_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT,order_id BIGINT NOT NULL,operator_id BIGINT NOT NULL,
  action VARCHAR(20),note VARCHAR(550),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(order_id) REFERENCES repair_orders(id),FOREIGN KEY(operator_id) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS order_reviews(order_id BIGINT PRIMARY KEY,reviewer_id BIGINT NOT NULL,rating INT NOT NULL CHECK(rating between 1 and 5),
