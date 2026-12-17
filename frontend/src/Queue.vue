@@ -116,10 +116,15 @@ function setDate(days) {
   update({ from, to });
   range.value = false;
 }
-useEventListener(window, "keydown", (event) => {
-  if (event.key !== "Escape" || event.isComposing || event.repeat) return;
-  if (selected.value && !range.value && !event.defaultPrevented) close();
-}, { capture: true });
+useEventListener(
+  window,
+  "keydown",
+  (event) => {
+    if (event.key !== "Escape" || event.isComposing || event.repeat) return;
+    if (selected.value && !range.value && !event.defaultPrevented) close();
+  },
+  { capture: true },
+);
 async function close() {
   const id = selected.value;
   await router.replace({ path: s.home, query: route.query });
@@ -275,7 +280,10 @@ function act(o) {
             ><small>{{ o.orderNo }}</small></span
           >
           <span class="place">{{ o.building }} · {{ o.room }}</span>
-          <Status :state="o.status" />
+          <Status
+            :state="o.status"
+            :pending-review="!s.admin && o.status === 'COMPLETED' && !o.rating"
+          />
           <span class="person" :class="{ muted: !o.assignee }">{{
             o.assignee || "未指派"
           }}</span>

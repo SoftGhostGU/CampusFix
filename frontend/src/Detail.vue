@@ -15,12 +15,8 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { ref, onMounted, onUnmounted, computed } from "vue";
-import {
-  useRoute,
-  useRouter,
-  onBeforeRouteUpdate,
-  onBeforeRouteLeave,
-} from "vue-router";
+import { useRoute, useRouter } from "vue-router";
+import { useDraftGuard } from "./useDraftGuard";
 import {
   ArrowLeft,
   X,
@@ -51,7 +47,8 @@ const o = ref(null),
   result = ref(""),
   rating = ref(0),
   content = ref(""),
-  expanded = ref(false);
+  expanded = ref(false),
+  imageFailed = ref(false);
 const mine = computed(() => o.value?.assignee_id === s.user.id);
 const canAct = computed(
   () =>
@@ -73,25 +70,32 @@ const steps = ["已提交", "已派单", "维修中", "已完成"];
 const step = computed(() =>
   ["PENDING", "ASSIGNED", "IN_PROGRESS", "COMPLETED"].indexOf(o.value?.status),
 );
-let refresh;
-function guard() {
-  return (
-    !(result.value.trim() || content.value.trim()) ||
-    confirm("尚有未提交的内容，确定放弃吗？")
-  );
-}
-onBeforeRouteUpdate(guard);
-onBeforeRouteLeave(guard);
+let refresh,
+  request = 0;
+useDraftGuard(
+  () =>
+    Boolean(
+      result.value.trim() ||
+      content.value.trim() ||
+      rating.value ||
+      assignee.value,
+    ),
+  () => busy.value,
+);
 async function load() {
   if (busy.value) return;
+  const current = ++request;
   try {
     const { data } = await api.get(url);
+    if (current !== request) return;
     o.value = data;
     error.value = "";
-    if (s.admin && data.status === "PENDING")
-      admins.value = (await api.get("/admins")).data;
+    if (s.admin && data.status === "PENDING") {
+      const response = await api.get("/admins");
+      if (current === request) admins.value = response.data;
+    }
   } catch (e) {
-    error.value = message(e);
+    if (current === request) error.value = message(e);
   }
 }
 onMounted(() => {
@@ -113,6 +117,7 @@ onUnmounted(() => {
 });
 async function act(action) {
   if (busy.value) return;
+  ++request;
   busy.value = true;
   error.value = "";
   try {
@@ -125,6 +130,8 @@ async function act(action) {
     });
     result.value = "";
     content.value = "";
+    rating.value = 0;
+    assignee.value = "";
     o.value = data;
     emit("changed");
     toast(
@@ -213,14 +220,23 @@ function back() {
         </p>
         <section v-if="o.hasImage">
           <h2><Images />现场照片</h2>
+          <p v-if="imageFailed" role="alert" class="error">
+            照片加载失败
+            <button type="button" @click="imageFailed = false">重新加载</button>
+          </p>
           <button
+            v-else
             class="photo"
             :class="{ expanded }"
             :aria-expanded="expanded"
             @click="expanded = !expanded"
             aria-label="切换原图"
           >
-            <img :src="'/api' + url + '/image'" alt="报修现场" /><Maximize2 />
+            <img
+              :src="'/api' + url + '/image'"
+              alt="报修现场"
+              @error="imageFailed = true"
+            /><Maximize2 />
           </button>
         </section>
         <section>

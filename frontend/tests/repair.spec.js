@@ -59,10 +59,14 @@ test("双会话报修、派单、接单、完工和评价", async ({ browser }) 
   await phone
     .locator("input[type=file]")
     .setInputFiles("../database/fixtures/sink.jpg");
+  await phone.route("**/api/repair_orders/*/image", (route) => route.abort(), {
+    times: 1,
+  });
   await phone.getByText("提交工单").click();
   await expect(phone.locator("article h1")).toHaveText(title);
   const id = phone.url().split("/").pop();
   console.log("工单", id);
+  await phone.getByRole("button", { name: "重新加载" }).click();
   await expect(phone.locator(".photo img")).toBeVisible();
   const no = await phone.locator(".detailsHead small").innerText();
   const row = desk.locator(".ticket").filter({ hasText: no });
@@ -92,6 +96,9 @@ test("双会话报修、派单、接单、完工和评价", async ({ browser }) 
   await panel
     .locator("textarea")
     .fill("已更换排水管密封圈，放水测试后接口不再漏水。");
+  desk.once("dialog", (dialog) => dialog.dismiss());
+  await desk.getByLabel("退出登录").click();
+  await expect(panel.locator("textarea")).toHaveValue(/已更换排水管/);
   await panel.locator("h1").click();
   expect(
     await panel.evaluate(
@@ -147,9 +154,40 @@ test("双会话报修、派单、接单、完工和评价", async ({ browser }) 
   await expect(panel.locator("li")).toHaveCount(4);
   await desk.getByText("维修统计").click();
   await expect(desk.locator(".metrics")).toContainText(/\d+ 条评价/);
+  await expect(desk.getByRole("table")).toHaveCount(3);
+  const buildings = desk.getByRole("table", { name: "楼栋报修明细" });
+  const total = await desk.locator(".metrics strong").first().innerText();
+  const rows = await buildings
+    .locator("tbody tr")
+    .evaluateAll((rows) =>
+      rows.map((row) =>
+        [...row.querySelectorAll("td")].map((cell) => Number(cell.innerText)),
+      ),
+    );
+  expect(rows.reduce((sum, row) => sum + row[0], 0)).toBe(Number(total));
+  for (const [count, active, completed, canceled] of rows)
+    expect(count).toBe(active + completed + canceled);
+  await expect(
+    desk.getByRole("table", { name: "维修人员工作量" }),
+  ).toContainText("陈师傅");
+  await expect(desk.locator(".waiting")).not.toContainText("NaN");
   await shot(desk, "stats");
+  const buildingSelect = desk.getByRole("combobox", { name: "楼栋", exact: true });
+  await buildingSelect.selectOption({ label: "松园 3 栋" });
+  await desk.locator(".charts a").filter({ hasText: "水暖" }).click();
+  await expect(row).toBeVisible();
+  await desk.goBack();
+  await expect(buildingSelect).toHaveValue("松园 3 栋");
+  await expect(desk.locator(".metrics")).toBeVisible();
+  await expect(buildings.locator("tbody tr")).toHaveCount(1);
+  await buildings.getByRole("link", { name: "松园 3 栋" }).click();
+  await expect(buildingSelect).toHaveValue("松园 3 栋");
+  await expect(row).toBeVisible();
   await phone.getByText("个人中心").click();
   await expect(phone.getByLabel("姓名")).toHaveValue("周同学");
+  await expect(phone.getByRole("table", { name: "最近报修" })).toContainText(
+    title,
+  );
   await shot(phone, "profile");
   console.log("评价已持久化", no);
 });
@@ -169,4 +207,32 @@ test("减少动效、学生撤回确认与返回列表", async ({ browser }) => 
   await expect(p.locator(".status")).toHaveText("待派单");
   await p.locator(".detailsHead button").click();
   await expect(p.locator(".queue")).toBeVisible();
+});
+
+test("统计加载失败可以原地重试", async ({ page }) => {
+  await page.goto("/login");
+  await fillLogin(page, "admin01");
+  await page.route("**/api/stats/repairs?*", (route) => route.abort(), {
+    times: 1,
+  });
+  await page.getByText("维修统计").click();
+  await page.getByRole("button", { name: "重试" }).click();
+  await expect(page.locator(".metrics")).toBeVisible();
+});
+
+test("资料未保存时可取消离开，保存后退出无需二次确认", async ({ page }) => {
+  await page.goto("/login");
+  await fillLogin(page, "teacher01");
+  await page.getByText("个人中心").click();
+  const input = page.getByLabel("姓名");
+  const initial = await input.inputValue();
+  await input.fill(initial + " ");
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByText("返回工单").click();
+  await expect(input).toHaveValue(initial + " ");
+  await page.getByText("保存修改").click();
+  await expect(page.locator(".toast")).toHaveText("个人资料已保存");
+  await expect(input).toHaveValue(initial);
+  await page.getByText("退出登录").click();
+  await expect(page.locator("#username")).toBeVisible();
 });

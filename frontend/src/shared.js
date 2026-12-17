@@ -65,6 +65,8 @@ export function day(offset = 0) {
     .slice(0, 10);
 }
 export function message(e) {
+  const error = e.response?.data;
+  if (error?.traceId && error?.message) return error.message;
   return (
     {
       400: "请检查输入内容",

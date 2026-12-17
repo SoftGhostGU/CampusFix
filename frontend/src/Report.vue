@@ -4,7 +4,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ref, onUnmounted, reactive } from "vue";
-import { useRouter, onBeforeRouteLeave } from "vue-router";
+import { useRouter } from "vue-router";
+import { useDraftGuard } from "./useDraftGuard";
 import {
   Camera,
   ArrowLeft,
@@ -54,12 +55,10 @@ function clear() {
   file.value = null;
 }
 onUnmounted(clear);
-onBeforeRouteLeave(
-  () =>
-    done ||
-    (!busy.value &&
-      (!(Object.values(fields).some(Boolean) || file.value) ||
-        confirm("放弃本次报修？"))),
+useDraftGuard(
+  () => !done && (Object.values(fields).some(Boolean) || Boolean(file.value)),
+  () => !done && busy.value,
+  "放弃本次报修？",
 );
 async function submit() {
   if (

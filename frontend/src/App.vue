@@ -1,5 +1,6 @@
 <script setup>
 import { useSession, notice, message, toast } from "./shared";
+import { confirmLeave } from "./useDraftGuard";
 import { useRouter } from "vue-router";
 import {
   ClipboardList,
@@ -13,6 +14,7 @@ import Brand from "./Brand.vue";
 const s = useSession(),
   router = useRouter();
 async function leave() {
+  if (!confirmLeave()) return;
   try {
     await s.logout();
     router.replace("/login");

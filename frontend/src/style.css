@@ -1120,6 +1120,60 @@ textarea:focus,
 .charts a i {
   height: 10px;
 }
+.summaryHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.summaryHead a,
+.compact a {
+  font-size: 13px;
+  color: var(--pine);
+  gap: 3px;
+}
+.compact a:hover,
+.summaryHead a:hover {
+  text-decoration: underline;
+}
+.compact {
+  margin-top: 16px;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.compact thead {
+  background: var(--sidebar, #eeeee8);
+  border-top: 1px solid var(--rule);
+  color: var(--muted-foreground);
+}
+.compact :is(th, td) {
+  text-align: right;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--rule);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.compact th {
+  font-weight: 500;
+}
+.compact th:first-child {
+  text-align: left;
+}
+.compact td[colspan] {
+  text-align: center;
+  padding-block: 22px;
+  color: var(--muted-foreground);
+}
+.compact tbody tr:hover {
+  background: var(--accent);
+}
+@media (max-width: 760px) {
+  .compact :is(th, td) {
+    padding: 9px 4px;
+    font-size: 12px;
+  }
+}
 @media (max-width: 1300px) {
   .office {
     grid-template-columns: 166px minmax(0, 1fr);
