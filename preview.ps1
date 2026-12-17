@@ -37,7 +37,7 @@ if (!(Test-CampusPort 3357)) {
 if ($seed) {Remove-Item -LiteralPath $seed}
 if (!(Test-CampusPort 8717)) {
   $env:DB_PASSWORD=[Net.NetworkCredential]::new('',(Import-Clixml -LiteralPath $keyFile).app).Password
-  Start-Process -FilePath (Get-Command mvn.cmd).Source -ArgumentList 'spring-boot:run' -WorkingDirectory "$PSScriptRoot\backend" -WindowStyle Hidden -RedirectStandardOutput "$homeDir\server.log" -RedirectStandardError "$homeDir\server-error.log"
+  Start-Process -FilePath (Get-Command mvn.cmd).Source -ArgumentList 'clean','spring-boot:run' -WorkingDirectory "$PSScriptRoot\backend" -WindowStyle Hidden -RedirectStandardOutput "$homeDir\server.log" -RedirectStandardError "$homeDir\server-error.log"
   Remove-Item Env:DB_PASSWORD
 }
 if (!(Test-Path -LiteralPath 'frontend\node_modules')) {Push-Location frontend; npm.cmd ci; Pop-Location}
