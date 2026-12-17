@@ -1,0 +1,69 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./nature.css";
+
+/* Keep the Nature theme swappable, with CampusFix's surface and action colours. */
+:root {
+  --background: #f6f5f0;
+  --foreground: #202522;
+  --primary: #244b3b;
+  --primary-foreground: white;
+  --accent: #e4ede6;
+  --accent-foreground: #1e4434;
+  --card: #fffefa;
+  --popover: #fffefa;
+  --popover-foreground: #202522;
+  --muted-foreground: #56635c;
+  --ring: #42715a;
+  --input: #cdd2cb;
+  --border: #dcded7;
+  --radius: 8px;
+  --font-sans:
+    "Segoe UI", "Noto Sans SC Variable", "PingFang SC", "Microsoft YaHei",
+    sans-serif;
+  --font-mono: Consolas, "Liberation Mono", "Microsoft YaHei", monospace;
+}
+.office {
+  --background: #fff;
+  --foreground: #222a2c;
+  --card: #fff;
+  --border: #e4e8e9;
+  --sidebar: #f6f8f9;
+  --sidebar-accent: #e2ece6;
+  --muted-foreground: #59666b;
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --radius-md: var(--radius);
+  --radius-lg: calc(var(--radius) + 3px);
+}
+@layer base {
+  * {
+    border-color: var(--border);
+  }
+}

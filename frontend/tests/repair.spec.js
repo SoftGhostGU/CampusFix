@@ -1,0 +1,172 @@
+import { test, expect } from "@playwright/test";
+import { resolve } from "node:path";
+
+const shot = async (p, name) => {
+  await expect(p.locator(".toast")).toHaveCount(0);
+  await p.mouse.move(1, 1);
+  await p.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all([...document.images].map((img) => img.decode()));
+  });
+  expect(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  ).toBeTruthy();
+  if (process.env.CAPTURE)
+    await p.screenshot({
+      path: resolve(process.env.CAPTURE, name + ".png"),
+      animations: "disabled",
+    });
+};
+const fillLogin = async (p, id) => {
+  await p.locator("#username").fill(id);
+  await p.locator("#password").fill("CampusFix2026");
+  await p.getByRole("button", { name: "登录", exact: true }).click();
+  await expect(p.locator(".queue")).toBeVisible();
+};
+test("双会话报修、派单、接单、完工和评价", async ({ browser }) => {
+  const phone = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+  });
+  const desk = await browser.newPage({
+    viewport: { width: 1440, height: 900 },
+  });
+  for (const p of [desk, phone]) {
+    p.on("pageerror", (e) => console.log(e.message));
+    p.on("response", (r) => {
+      if (r.status() >= 400 && !r.url().endsWith("/api/me"))
+        console.log(r.status(), r.url());
+    });
+  }
+  await Promise.all([desk.goto("/login"), phone.goto("/login")]);
+  await expect(phone.locator("form .primary")).toBeInViewport({ ratio: 1 });
+  await expect(desk.locator("form .primary")).toBeVisible();
+  await shot(desk, "login");
+  await shot(phone, "login-small");
+  await Promise.all([
+    fillLogin(phone, "student01"),
+    fillLogin(desk, "admin01"),
+  ]);
+  const title = "洗手池下方漏水";
+  await phone.getByText("我要报修").click();
+  await phone.locator(".types").getByText("水暖").click();
+  await expect(phone.locator(".types [data-state=on]")).toHaveText("水暖");
+  await phone.getByLabel("楼栋").selectOption({ label: "松园 3 栋" });
+  await phone.getByLabel("房间号").fill("402");
+  await phone
+    .getByPlaceholder(/请描述/)
+    .fill(title + "，排水时接口处有水滴落。");
+  await shot(phone, "new");
+  await phone
+    .locator("input[type=file]")
+    .setInputFiles("../database/fixtures/sink.jpg");
+  await phone.getByText("提交工单").click();
+  await expect(phone.locator("article h1")).toHaveText(title);
+  const id = phone.url().split("/").pop();
+  console.log("工单", id);
+  await expect(phone.locator(".photo img")).toBeVisible();
+  const no = await phone.locator(".detailsHead small").innerText();
+  const row = desk.locator(".ticket").filter({ hasText: no });
+  await desk.reload();
+  await expect(row).toContainText(no);
+  await row.click();
+  const panel = desk.locator(".drawer");
+  await expect(panel.locator("h1")).toHaveText(title);
+  await expect(panel.locator(".detailsHead")).toContainText(no);
+  await expect(panel).toHaveCSS("width", "420px");
+  await desk.locator(".ticket").nth(1).click();
+  await expect(panel.locator(".detailsHead")).not.toContainText(no);
+  await row.click();
+  await expect(panel.locator(".detailsHead")).toContainText(no);
+  await expect(panel.locator(".status")).toHaveText("待派单");
+  await panel.locator("select").selectOption({ label: "陈师傅（我）" });
+  await panel.getByText("确认派单").click();
+  await expect(panel.getByText("确认接单")).toBeVisible();
+
+  await panel.getByText("确认接单").click();
+  await expect(panel.locator(".status")).toHaveText("维修中");
+  await expect(panel.locator(".photo img")).toBeVisible();
+  await expect(panel.locator(".operations .primary")).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(row).toHaveAttribute("aria-current", "true");
+  await panel
+    .locator("textarea")
+    .fill("已更换排水管密封圈，放水测试后接口不再漏水。");
+  await panel.locator("h1").click();
+  expect(
+    await panel.evaluate(
+      (el) =>
+        el.clientWidth === el.scrollWidth && el.scrollHeight <= el.clientHeight,
+    ),
+  ).toBeTruthy();
+  await expect(desk.getByLabel("下一页")).toBeInViewport({ ratio: 1 });
+  await shot(desk, "detail");
+  await panel.locator("textarea").clear();
+  await phone.reload();
+  await expect(phone.locator(".status")).toHaveText("维修中");
+  await shot(phone, "mobile");
+  await desk.getByRole("button", { name: "关闭详情" }).click();
+  await shot(desk, "queue");
+  await row.click();
+  await desk
+    .locator(".tabs")
+    .getByRole("button", { name: /待派单/ })
+    .click();
+  await expect(panel).toHaveCount(0);
+  await expect(desk.locator(".ticket .status").first()).toHaveText("待派单");
+  await desk.getByLabel("重置筛选").click();
+  await expect(row).toBeVisible();
+  await desk.getByLabel("下一页").click();
+  await expect(row).toHaveCount(0);
+  await desk.getByLabel("上一页").click();
+  await expect(row).toBeVisible();
+  await desk.getByLabel("搜索工单号或故障描述").fill(no);
+  await expect(desk.locator(".ticket")).toHaveCount(1);
+  await desk.getByLabel("重置筛选").click();
+  await expect(desk.locator(".ticket")).toHaveCount(10);
+  await desk.getByText("提交日期", { exact: true }).click();
+  await desk.getByText("近 7 天", { exact: true }).click();
+  await expect(desk).toHaveURL(/from=/);
+  await desk.getByLabel("重置筛选").click();
+  await row.click();
+  await panel
+    .locator("textarea")
+    .fill("已更换排水管密封圈，放水测试后接口不再漏水。");
+  await panel.getByText("确认完成维修").click();
+  await expect(panel.locator(".status")).toHaveText("已完成");
+  await phone.reload();
+  await expect(phone.locator(".outcome")).toContainText("密封圈");
+  await phone.getByLabel("5 星").click();
+  await phone.getByLabel("评价内容").fill("上门很及时，已经不漏水了。");
+  await phone.getByText("提交评价").scrollIntoViewIfNeeded();
+  await shot(phone, "review");
+  await phone.getByText("提交评价").click();
+  await expect(phone.getByText("5 分")).toBeVisible();
+  await desk.reload();
+  await expect(panel.getByText("5 分")).toBeVisible();
+  await expect(panel.locator("li")).toHaveCount(4);
+  await desk.getByText("维修统计").click();
+  await expect(desk.locator(".metrics")).toContainText(/\d+ 条评价/);
+  await shot(desk, "stats");
+  await phone.getByText("个人中心").click();
+  await expect(phone.getByLabel("姓名")).toHaveValue("周同学");
+  await shot(phone, "profile");
+  console.log("评价已持久化", no);
+});
+test("减少动效、学生撤回确认与返回列表", async ({ browser }) => {
+  const p = await browser.newPage({
+    viewport: { width: 390, height: 844 },
+    reducedMotion: "reduce",
+  });
+  await p.goto("/login");
+  await expect(p.locator(".login img")).toHaveCSS("transform", "none");
+  await fillLogin(p, "student01");
+  await p.locator(".ticket").filter({ hasText: "待派单" }).first().click();
+  await p.getByText("撤回报修", { exact: true }).click();
+  await expect(p.getByRole("alertdialog")).toBeVisible();
+  await p.getByText("保留工单").click();
+  await expect(p.getByRole("alertdialog")).toHaveCount(0);
+  await expect(p.locator(".status")).toHaveText("待派单");
+  await p.locator(".detailsHead button").click();
+  await expect(p.locator(".queue")).toBeVisible();
+});
