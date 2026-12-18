@@ -41,7 +41,7 @@ public class SecurityConfig {
                         .requestMatchers(request -> request.getDispatcherType() == jakarta.servlet.DispatcherType.ASYNC
                                 && "/api/notices/stream".equals(request.getServletPath())).permitAll()
                         .requestMatchers("/api/auth/csrf", "/error").permitAll()
-                        .requestMatchers("/api/admins", "/api/stats/**").hasRole("ADMIN")
+                        .requestMatchers("/api/admins", "/api/stats/**", "/api/ai/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((q, r, e) -> reject(r, HttpStatus.UNAUTHORIZED, "请重新登录"))

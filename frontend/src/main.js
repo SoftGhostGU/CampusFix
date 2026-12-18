@@ -13,6 +13,7 @@ import "@fontsource-variable/noto-sans-sc";
 import "./theme.css";
 import "./style.css";
 import "./dark.css";
+import "./assistant.css";
 
 document.documentElement.dataset.theme =
   localStorage.getItem("campusfix:theme") || "light";

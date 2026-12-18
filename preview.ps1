@@ -36,9 +36,22 @@ if (!(Test-CampusPort 3357)) {
 }
 if ($seed) {Remove-Item -LiteralPath $seed}
 if (!(Test-CampusPort 8717)) {
-  $env:DB_PASSWORD=[Net.NetworkCredential]::new('',(Import-Clixml -LiteralPath $keyFile).app).Password
-  Start-Process -FilePath (Get-Command mvn.cmd).Source -ArgumentList 'clean','spring-boot:run' -WorkingDirectory "$PSScriptRoot\backend" -WindowStyle Hidden -RedirectStandardOutput "$homeDir\server.log" -RedirectStandardError "$homeDir\server-error.log"
-  Remove-Item Env:DB_PASSWORD
+  $aiFile = Join-Path $homeDir 'ecnu.xml'
+  $vectorFile = Join-Path $homeDir 'vector.xml'
+  $previous = @($env:CAMPUS_VECTOR_KEY, $env:CAMPUS_QDRANT, $env:ECNU_API_KEY, $env:DB_PASSWORD)
+  try {
+    if (!$env:CAMPUS_VECTOR_KEY -and (Test-Path -LiteralPath $vectorFile) -and (Test-CampusPort 6333)) {
+      $env:CAMPUS_VECTOR_KEY=[Net.NetworkCredential]::new('',(Import-Clixml -LiteralPath $vectorFile)).Password
+      if (!$env:CAMPUS_QDRANT) { $env:CAMPUS_QDRANT='true' }
+    }
+    if (!$env:ECNU_API_KEY -and (Test-Path -LiteralPath $aiFile)) {
+      $env:ECNU_API_KEY=[Net.NetworkCredential]::new('',(Import-Clixml -LiteralPath $aiFile)).Password
+    }
+    $env:DB_PASSWORD=[Net.NetworkCredential]::new('',(Import-Clixml -LiteralPath $keyFile).app).Password
+    Start-Process -FilePath (Get-Command mvn.cmd).Source -ArgumentList 'clean','spring-boot:run' -WorkingDirectory "$PSScriptRoot\backend" -WindowStyle Hidden -RedirectStandardOutput "$homeDir\server.log" -RedirectStandardError "$homeDir\server-error.log"
+  } finally {
+    $env:CAMPUS_VECTOR_KEY, $env:CAMPUS_QDRANT, $env:ECNU_API_KEY, $env:DB_PASSWORD = $previous
+  }
 }
 if (!(Test-Path -LiteralPath 'frontend\node_modules\write-excel-file')) {
   Push-Location frontend

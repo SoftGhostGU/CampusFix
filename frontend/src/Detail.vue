@@ -31,6 +31,7 @@ import {
 } from "lucide-vue-next";
 import { api, useSession, stamp, title, message, toast } from "./shared";
 import OrderPhotos from "./OrderPhotos.vue";
+import RepairHelp from "./RepairHelp.vue";
 import PhotoPicker from "./PhotoPicker.vue";
 import { onOrderChange } from "./live";
 import Status from "./Status.vue";
@@ -251,6 +252,11 @@ function back() {
           }}
         </p>
         <OrderPhotos :order="o" />
+        <RepairHelp
+          v-if="s.admin && mine && o.status === 'IN_PROGRESS'"
+          :key="o.id"
+          :order="o"
+        />
         <section>
           <h2><History />处理记录</h2>
           <ol class="timeline">
@@ -359,6 +365,13 @@ function back() {
               rows="2"
               placeholder="填写处理方式和维修结果（至少 5 个字）"
           /></label>
+          <RepairHelp
+            report
+            :order="o"
+            :notes="result"
+            :disabled="busy"
+            @apply="result = $event"
+          />
           <PhotoPicker
             v-model="photos"
             v-model:working="working"

@@ -1,0 +1,106 @@
+.helper {
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.helper .assistLink,
+.assistLink {
+  display: inline-flex;
+  gap: 7px;
+  color: var(--pine);
+  font-size: 13px;
+  font-weight: 550;
+  align-items: center;
+  min-height: 32px;
+}
+.assistLink svg {
+  height: 16px;
+  width: 16px;
+}
+.assistLink:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.helper small {
+  font-size: 12px;
+  display: block;
+  line-height: 1.7;
+  color: var(--muted-foreground);
+}
+.helper .suggestion {
+  background: var(--accent);
+  border-radius: 7px;
+  padding: 12px 14px;
+  margin-top: 6px;
+  color: var(--foreground);
+}
+.helper .suggestion p {
+  margin: 6px 0 9px;
+  font-size: 14px;
+}
+.choices {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 6px;
+}
+.repairAid {
+  margin-top: 18px;
+  border-block: 1px solid var(--rule);
+  padding: 6px 0;
+}
+.repairAid > .assistLink {
+  width: 100%;
+  justify-content: flex-start;
+}
+.repairAid > .assistLink span {
+  margin-left: auto;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.helper .matchPhoto {
+  display: flex;
+  gap: 6px;
+  margin: 10px 0 4px;
+  font-size: 12px;
+  align-items: center;
+  font-weight: 400;
+}
+.helper .matchPhoto input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--pine);
+}
+.helper .reference {
+  display: block;
+  padding: 10px 0 6px;
+  border-top: 1px solid var(--border);
+  margin-top: 6px;
+}
+.reference strong {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--pine);
+  font: 600 12px var(--num);
+  margin-bottom: 5px;
+}
+.reportAid {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+.reportAid > .assistLink {
+  font-size: 12px;
+}
+.reportAid + .picker .upload {
+  margin-top: 1px;
+}
+.draftAid {
+  border-top: 1px solid var(--rule);
+  padding-top: 10px;
+}
+.helper .error {
+  padding: 4px 0;
+}

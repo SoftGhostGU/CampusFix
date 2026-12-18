@@ -267,10 +267,17 @@ onUnmounted(() => {
   }
   .bell span {
     display: inline;
+    white-space: nowrap;
   }
   .bell:has(span) i {
     position: static;
     margin-left: auto;
+  }
+}
+@media (min-width: 961px) and (max-width: 1300px) {
+  .bell:has(span) {
+    gap: 8px;
+    padding-inline: 12px 6px;
   }
 }
 </style>

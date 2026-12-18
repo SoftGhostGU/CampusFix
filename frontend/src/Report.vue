@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { ref, watch, reactive } from "vue";
 import PhotoPicker from "./PhotoPicker.vue";
+import DraftAssistant from "./DraftAssistant.vue";
 import { useRouter } from "vue-router";
 import { useDraftGuard } from "./useDraftGuard";
 import {
@@ -189,6 +190,12 @@ async function submit() {
           :disabled="busy"
         />
       </div>
+      <DraftAssistant
+        :photo="files[0]"
+        :fields="fields"
+        :disabled="busy || working"
+        @apply="Object.assign(fields, $event)"
+      />
       <progress
         v-if="busy"
         max="100"

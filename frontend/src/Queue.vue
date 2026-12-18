@@ -27,6 +27,7 @@ import {
 import { api, labels, useSession, title, stamp, day, message } from "./shared";
 import { onOrderChange } from "./live";
 import Detail from "./Detail.vue";
+import DispatchPanel from "./DispatchPanel.vue";
 import Status from "./Status.vue";
 const s = useSession(),
   route = useRoute(),
@@ -159,6 +160,7 @@ function act(o) {
         >
           时限预警
         </button>
+        <DispatchPanel v-if="s.admin" @assigned="load" />
         <button
           v-if="s.admin"
           class="refresh"

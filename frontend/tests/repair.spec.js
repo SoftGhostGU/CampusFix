@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { resolve } from "node:path";
+import { readFileSync } from "node:fs";
 
 const shot = async (p, name) => {
   await expect(p.locator(".toast")).toHaveCount(0);
@@ -360,4 +361,170 @@ test("统计热力图、按筛选导出、预警队列和主题偏好", async ({
   await page.getByText("维修统计").click();
   await expect(grid).toBeVisible();
   await shot(page, "stats-small");
+});
+
+test("调度方案仅允许本人确认，冲突回滚，勾选生效且不可重放", async ({
+  browser,
+}) => {
+  const [desk, other, phone] = await Promise.all([
+    browser.newPage(),
+    browser.newPage(),
+    browser.newPage(),
+  ]);
+  await Promise.all([desk, other, phone].map((p) => p.goto("/login")));
+  await Promise.all([
+    fillLogin(desk, "admin01"),
+    fillLogin(other, "admin02"),
+    fillLogin(phone, "student01"),
+  ]);
+  async function post(page, path, options, status = 200) {
+    const { headerName, token } = await (
+      await page.request.get("/api/auth/csrf")
+    ).json();
+    const res = await page.request.post("/api/" + path, {
+      ...options,
+      headers: { [headerName]: token },
+    });
+    expect(res.status()).toBe(status);
+    return res.json();
+  }
+  const create = async () =>
+    post(
+      phone,
+      "repair_orders",
+      {
+        multipart: {
+          requestId: crypto.randomUUID(),
+          category: "水暖",
+          priority: "P0",
+          building: "明德楼",
+          room: "204",
+          description: "演示排水管接口漏水",
+          image: {
+            name: "sink.jpg",
+            mimeType: "image/jpeg",
+            buffer: readFileSync("../database/fixtures/sink.jpg"),
+          },
+        },
+      },
+      201,
+    );
+  const x = await create(),
+    y = await create();
+  const query = "ai/admin/query",
+    confirm = "ai/admin/confirm",
+    body = { data: { preset: "suggest" } };
+  await post(phone, query, body, 403);
+  const { plan } = await post(desk, query, body);
+  const approval = { data: { token: plan.token, ids: [x.id, y.id] } };
+  await post(other, confirm, approval, 409);
+  await post(
+    desk,
+    confirm,
+    { data: { token: plan.token, ids: [x.id, x.id] } },
+    400,
+  );
+  await post(other, "repair_orders/" + y.id + "/assign", {
+    data: { version: 0, assigneeId: plan.items[0].worker.id },
+  });
+  await post(desk, confirm, approval, 409);
+  const detail = async (id) =>
+    (await desk.request.get("/api/repair_orders/" + id)).json();
+  expect((await detail(x.id)).status).toBe("PENDING");
+  await desk.getByLabel("智能调度", { exact: true }).click();
+  const panel = desk.locator("dialog.dispatcher");
+  await panel.getByText("推荐派单方案").click();
+  await expect(panel.locator("label.job").first()).toBeVisible();
+  await shot(desk, "dispatch");
+  for (const row of await panel.locator("label.job").all()) {
+    if (!(await row.innerText()).includes(x.orderNo))
+      await row.getByRole("checkbox").uncheck();
+  }
+  const pending = desk.waitForRequest((r) =>
+    r.url().endsWith("/ai/admin/confirm"),
+  );
+  await panel.getByText("确认派单（1）").click();
+  await expect(panel.getByText("已派发 1 张工单")).toBeVisible();
+  const request = await pending;
+  await post(desk, confirm, { data: request.postDataJSON() }, 409);
+  expect((await detail(x.id)).status).toBe("ASSIGNED");
+  await panel.getByRole("button", { name: "人员负载", exact: true }).click();
+  await expect(panel.getByRole("table")).toContainText("陈师傅");
+  await desk.setViewportSize({ width: 375, height: 812 });
+  await shot(desk, "dispatch-small");
+  await Promise.all([phone.close(), desk.close(), other.close()]);
+});
+
+test("校方模型识图、工具调用、向量案例和统计流式解读", async ({ browser }) => {
+  test.skip(!process.env.CAMPUS_AI_TEST, "仅在隔离库以显式选项验证真实模型");
+  test.setTimeout(210000);
+  const phone = await browser.newPage({
+      viewport: { width: 390, height: 850 },
+    }),
+    desk = await browser.newPage();
+  await Promise.all([phone.goto("/login"), desk.goto("/login")]);
+  await Promise.all([
+    fillLogin(phone, "student01"),
+    fillLogin(desk, "admin01"),
+  ]);
+  await phone.getByText("我要报修").click();
+  await phone.getByLabel("楼栋").selectOption({ label: "松园 3 栋" });
+  await phone.getByLabel("房间号").fill("AI402");
+  await phone.getByPlaceholder(/请描述/).fill("接口漏水");
+  await phone
+    .locator("input[type=file]")
+    .setInputFiles("../database/fixtures/sink.jpg");
+  await phone.getByText("AI 识别并拟写报修单").click();
+  await expect(phone.locator(".draftAid .suggestion")).toContainText("水暖", {
+    timeout: 51000,
+  });
+  await shot(phone, "draft");
+  await phone.getByText("替换描述、类型和紧急程度").click();
+  await phone.getByLabel("紧急程度").selectOption("P0");
+  await phone.getByText("提交工单").click();
+  await expect(phone.locator("article h1")).toBeVisible();
+  const number = await phone.locator(".detailsHead small").innerText();
+  await desk.getByLabel("智能调度", { exact: true }).click();
+  const panel = desk.locator("dialog.dispatcher");
+  await panel
+    .getByLabel("调度问题", { exact: true })
+    .fill("把今天所有紧急的水暖工单分给工作量最少的师傅");
+  await panel.getByLabel("发送调度问题").click();
+  await expect(
+    panel.locator("label.job").filter({ hasText: number }),
+  ).toBeVisible({ timeout: 52000 });
+  await panel.getByRole("button", { name: "近 7 天统计" }).click();
+  await panel.getByText("AI 解读统计").click();
+  await expect(panel.locator(".response p")).toHaveText(/.{15}/, {
+    timeout: 50000,
+  });
+  await expect(panel.getByText("AI 解读统计")).toBeVisible({ timeout: 50000 });
+  await expect(panel.locator(".response p")).not.toContainText("不可用");
+  await expect(panel.locator(".response p")).not.toContainText("无法生成");
+  await panel.getByLabel("关闭调度助手").click();
+  const activeRow = desk.locator(".ticket").filter({ hasText: number });
+  await expect(activeRow).toBeVisible({ timeout: 6000 });
+  await activeRow.click();
+  const d = desk.locator(".drawer");
+  await d.locator("select").selectOption({ label: "陈师傅（我）" });
+  await d.getByText("确认派单").click();
+  await d.getByText("确认接单").click();
+  await d.getByText("AI 维修建议").click();
+  await d.locator(".matchPhoto input").check();
+  await d.getByText("查找案例并分析").click();
+  await expect(d.locator(".repairAid")).toContainText("图文向量", {
+    timeout: 108000,
+  });
+  await expect(d.locator(".repairAid")).not.toContainText("暂未给出");
+  console.log(
+    await d.locator(".repairAid .suggestion>small").last().innerText(),
+  );
+  await d.locator("textarea").fill("更换了密封圈，试水正常");
+  await d.getByText("AI 整理维修记录").click();
+  await expect(d.locator(".reportAid p")).toContainText("密封圈", {
+    timeout: 50000,
+  });
+  await d.getByText("采用这份记录").click();
+  await expect(d.locator("textarea")).toHaveValue(/密封圈/);
+  await Promise.all([phone.close(), desk.close()]);
 });

@@ -64,10 +64,20 @@ public class NoticeController {
     private void send(SseEmitter emitter, Client client, SseEmitter.SseEventBuilder event) {
         try {
             client.session().getCreationTime(); // Reject invalidated sessions before sending updates.
+        } catch (IllegalStateException expired) {
+            clients.remove(emitter);
+            try {
+                emitter.complete();
+            } catch (IllegalStateException disconnected) {
+                // The browser closed while the session was being invalidated.
+            }
+            return;
+        }
+        try {
             emitter.send(event);
         } catch (IllegalStateException | IOException ex) {
+            // Tomcat owns completion after an I/O failure. A second dispatch can abort the broadcast.
             clients.remove(emitter);
-            emitter.complete();
         }
     }
 }

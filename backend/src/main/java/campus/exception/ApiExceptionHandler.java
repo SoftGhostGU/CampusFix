@@ -1,5 +1,7 @@
 package campus.exception;
 
+import java.io.IOException;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.*;
@@ -25,7 +27,12 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiError> unexpected(Exception ex) {
+    public ResponseEntity<ApiError> unexpected(Exception ex, HttpServletResponse response) {
+        // A closed SSE socket cannot receive a second, JSON error response.
+        if (ex instanceof IOException && response.isCommitted()
+                && response.getContentType() != null && response.getContentType().startsWith("text/event-stream")) {
+            return null;
+        }
         HttpStatus status = ex instanceof ErrorResponse e
                 ? HttpStatus.valueOf(e.getStatusCode().value()) : HttpStatus.INTERNAL_SERVER_ERROR;
         return ResponseEntity.status(status).body(error(status, ex));
