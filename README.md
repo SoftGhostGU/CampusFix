@@ -65,12 +65,9 @@ flowchart LR
 
 ### 密钥与向量服务
 
-Windows 预览从当前用户的 `%LOCALAPPDATA%\CampusFix\ecnu.xml` 读取 DPAPI 加密的 SecureString，也可以仅向后端提供环境变量 `ECNU_API_KEY`。更换或续期时，在当前用户的 PowerShell 中执行下列命令后重启后端。个人令牌仅供本人开发和演示，勿共享或提交。详见[校方开发者协议](https://developer.ecnu.edu.cn/vitepress/llm/tos.html)。
+在项目根目录（与 `preview.ps1` 同级）创建 `.env`，写入一行 `ECNU_API_KEY=你的个人令牌`，无需引号。后端从 `backend` 目录启动时自动读取该文件，同名环境变量优先。修改后重启后端。未配置时仍可使用普通工单功能。
 
-```powershell
-New-Item -ItemType Directory -Force -Path "$env:LOCALAPPDATA\CampusFix" | Out-Null
-Read-Host 'ChatECNU API Key' -AsSecureString | Export-Clixml -LiteralPath "$env:LOCALAPPDATA\CampusFix\ecnu.xml"
-```
+`.env` 保存明文密钥，已由 Git 忽略。请勿将它放入前端、共享压缩包或提交材料。个人令牌仅供本人开发和演示，详见[校方开发者协议](https://developer.ecnu.edu.cn/vitepress/llm/tos.html)。
 
 要启用 Qdrant，先启动 Docker Desktop，运行 `./vectors.ps1`，再启动后端。服务只向本机开放 6333，凭据保存在同目录的 vector.xml。向量存储在独立 Docker 卷中，检索时仅匹配当前候选集。手动启动后端可设置 `CAMPUS_QDRANT=true` 和 `CAMPUS_VECTOR_KEY`。未配置 Qdrant 时无需 Docker。
 
