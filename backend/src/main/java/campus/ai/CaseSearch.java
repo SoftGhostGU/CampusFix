@@ -24,7 +24,8 @@ public class CaseSearch {
 
     public CaseSearch(CampusModel model, DispatchRepository data, OrderRepository orders,
                       @Value("${CAMPUS_QDRANT:false}") boolean enabled,
-                      @Value("${CAMPUS_VECTOR_KEY:}") String key) {
+                      @Value("${CAMPUS_VECTOR_KEY:}") String key,
+                      @Value("${CAMPUS_VECTOR_URL:http://127.0.0.1:6333}") String endpoint) {
         this.model = model;
         this.data = data;
         this.orders = orders;
@@ -33,7 +34,7 @@ public class CaseSearch {
         http.setReadTimeout(2500);
         qdrant = enabled ? RestClient.builder().requestFactory(http)
                 .defaultHeaders(h -> { if (!key.isBlank()) h.set("api-key", key); })
-                .baseUrl("http://127.0.0.1:6333/collections/campusfix_v1").build() : null;
+                .baseUrl(endpoint + "/collections/campusfix_v1").build() : null;
     }
 
     public Result find(Actor actor, String category, String query, byte[] photo) {

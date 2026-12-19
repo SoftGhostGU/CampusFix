@@ -8,7 +8,7 @@ export default defineConfig({
   outputDir: join(tmpdir(), "campusfix-browser-check"),
   use: {
     channel: "chrome",
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: process.env.CAMPUS_URL || "http://127.0.0.1:5173",
     locale: "zh-CN",
     timezoneId: "Asia/Shanghai",
   },

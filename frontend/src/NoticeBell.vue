@@ -14,7 +14,8 @@ const s = useSession(),
   items = ref([]),
   failed = ref(false);
 const key = "campusfix:read:" + s.user.id;
-const seen = ref(Number(localStorage.getItem(key) || 0));
+const seen = ref(0),
+  saving = ref(false);
 const count = computed(
   () => items.value.filter((i) => i.id > seen.value).length,
 );
@@ -29,6 +30,10 @@ function toggle() {
 const actions = {
   create: "收到新报修",
   assign: "已派单",
+  return: "请补充报修信息",
+  resubmit: "已补充报修信息",
+  reassign: "已改派处理人",
+  rework: "收到返修申请",
   accept: "已接单",
   complete: "已完工",
   review: "收到评价",
@@ -38,9 +43,20 @@ const actions = {
   repair_soon: "即将超出完工时限",
   repair_overdue: "完工已超时",
 };
-function read() {
-  seen.value = Math.max(seen.value, items.value[0]?.id || 0);
-  localStorage.setItem(key, String(seen.value));
+async function read(through = items.value[0]?.id) {
+  if (!through || saving.value) return;
+  saving.value = true;
+  try {
+    const { data } = await api.put("/notices/read", null, {
+      params: { through },
+    });
+    seen.value = Math.max(seen.value, data.readThrough);
+    localStorage.removeItem(key);
+  } catch {
+    toast("未能保存已读进度，请重试");
+  } finally {
+    saving.value = false;
+  }
 }
 let stream,
   timer,
@@ -64,6 +80,14 @@ async function inbox() {
     if (id === seq) {
       items.value = data;
       failed.value = false;
+      seen.value = Math.max(seen.value, data[0]?.readThrough || 0);
+      // Import the old browser cursor only as far as a currently visible notice.
+      const legacy = Number(localStorage.getItem(key));
+      if (legacy > 0) {
+        const target = data.find((item) => item.id <= legacy);
+        if (target?.id > seen.value) read(target.id);
+        else localStorage.removeItem(key);
+      }
     }
   } catch {
     if (id === seq) failed.value = true;
@@ -81,6 +105,9 @@ function connect() {
     connected = true;
     inbox();
   });
+  stream.addEventListener("read", (e) => {
+    seen.value = Math.max(seen.value, Number(e.data));
+  });
   stream.addEventListener("order", (e) => {
     const event = JSON.parse(e.data);
     if (!event.own) toast(actions[event.kind] + " · #" + event.id);
@@ -95,11 +122,16 @@ function connect() {
     }, 15000);
   };
 }
+function syncVisible() {
+  if (!document.hidden) inbox();
+}
 onMounted(() => {
+  document.addEventListener("visibilitychange", syncVisible);
   inbox();
   connect();
 });
 onUnmounted(() => {
+  document.removeEventListener("visibilitychange", syncVisible);
   stream?.close();
   clearTimeout(timer);
   clearTimeout(retry);
@@ -128,7 +160,9 @@ onUnmounted(() => {
     >
       <div class="noticeHead">
         <strong>工单通知</strong
-        ><button v-if="count" @click="read">全部标为已读</button>
+        ><button v-if="count" :disabled="saving" @click="read()">
+          全部标为已读
+        </button>
       </div>
       <div class="events">
         <p v-if="failed">暂时无法同步 <button @click="inbox">重试</button></p>

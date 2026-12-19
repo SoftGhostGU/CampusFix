@@ -19,35 +19,41 @@ public class RepairAssistant {
         "电气", "发现异味、火花、发热或裸露线路时远离设备，交由持证电工处理，不指导带电操作。",
         "门窗", "记录卡滞、松动或破损部位，留意坠落风险，验收时确认开合和锁闭状况。",
         "家具", "记录松动或破损的连接部位，存在倾倒、断裂风险时应停用并隔离。",
+        "空调", "记录室内机编号、异响或滴水位置、故障代码，核对设备维护单位。",
+        "门禁", "确认读卡器位置、影响人数和故障时段，请楼宇管理人员核查，不采集校园卡号。",
+        "多媒体", "记录教室和讲台设备编号、信号源及屏幕提示，核对课堂使用时段。",
         "其他", "确认设备、影响范围和现场风险，无法判断时转专业人员现场核实。");
     private final CampusModel model;
     private final OrderRepository orders;
     private final UserRepository users;
     private final ImageService images;
     private final CaseSearch search;
+    private final campus.repository.SettingsRepository settings;
 
     public RepairAssistant(CampusModel model, OrderRepository orders, UserRepository users,
-                           ImageService images, CaseSearch search) {
+                           ImageService images, CaseSearch search, campus.repository.SettingsRepository settings) {
         this.model = model;
         this.orders = orders;
         this.users = users;
         this.images = images;
         this.search = search;
+        this.settings = settings;
     }
 
     public Object draft(String name, MultipartFile photo, String text) {
         require(!users.actor(name).admin(), FORBIDDEN, "仅报修人可以生成草稿");
         require(text.length() <= 500, BAD_REQUEST, "描述不能超过 500 字");
         var image = thumbnail(images.decode(photo));
+        var categories = settings.labels("category",true);
         var output = model.generate("""
                 从图片和补充描述拟一份报修草稿。只陈述可见事实，不臆测。看不出故障就写明待确认。
-                category 只能为水暖、电气、门窗、家具、其他。priority 为 P0 紧急危险、P1 较高、P2 普通、P3 较低。
+                category 只能为%s。priority 为 P0 紧急危险、P1 较高、P2 普通、P3 较低。
                 description 为5到180字的问题描述。question 为一句需要补充确认的问题。
-                """, "补充描述：" + clean(text), image, false);
+                """.formatted(String.join("、",categories)), "补充描述：" + clean(text), image, false);
         String category = output.path("category").asText();
         String priority = output.path("priority").asText();
         String description = clean(output.path("description").asText());
-        require(GUIDE.containsKey(category) && priority.matches("P[0-3]") && description.length() >= 5
+        require(categories.contains(category) && priority.matches("P[0-3]") && description.length() >= 5
                 && description.length() <= 500, BAD_GATEWAY, "未得到有效草稿，请补充故障描述后重试");
         return Map.of("category", category, "priority", priority, "description", description,
                 "question", clean(output.path("question").asText()));

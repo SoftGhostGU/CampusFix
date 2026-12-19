@@ -51,7 +51,7 @@ test("双会话报修、派单、接单、完工和评价", async ({ browser }) 
   await phone.getByText("我要报修").click();
   await phone.locator(".types").getByText("水暖").click();
   await expect(phone.locator(".types [data-state=on]")).toHaveText("水暖");
-  await phone.getByLabel("楼栋").selectOption({ label: "松园 3 栋" });
+  await phone.getByLabel("楼栋").selectOption({ label: "闵行·剑川路6号楼" });
   await phone.getByLabel("房间号").fill("402");
   await phone
     .getByPlaceholder(/请描述/)
@@ -173,15 +173,15 @@ test("双会话报修、派单、接单、完工和评价", async ({ browser }) 
     name: "楼栋",
     exact: true,
   });
-  await buildingSelect.selectOption({ label: "松园 3 栋" });
+  await buildingSelect.selectOption({ label: "闵行·剑川路6号楼" });
   await desk.locator(".charts a").filter({ hasText: "水暖" }).click();
   await expect(row).toBeVisible();
   await desk.goBack();
-  await expect(buildingSelect).toHaveValue("松园 3 栋");
+  await expect(buildingSelect).toHaveValue("闵行·剑川路6号楼");
   await expect(desk.locator(".metrics")).toBeVisible();
   await expect(buildings.locator("tbody tr")).toHaveCount(1);
-  await buildings.getByRole("link", { name: "松园 3 栋" }).click();
-  await expect(buildingSelect).toHaveValue("松园 3 栋");
+  await buildings.getByRole("link", { name: "闵行·剑川路6号楼" }).click();
+  await expect(buildingSelect).toHaveValue("闵行·剑川路6号楼");
   await expect(row).toBeVisible();
   await phone.getByText("个人中心").click();
   await expect(phone.getByLabel("姓名")).toHaveValue("周同学");
@@ -256,7 +256,7 @@ test("多图排序、本人重复提醒、跨会话通知与完工对照", async
   async function start(p) {
     await p.getByText("我要报修").click();
     await p.locator(".types").getByText("门窗").click();
-    await p.getByLabel("楼栋").selectOption({ label: "竹园 1 栋" });
+    await p.getByLabel("楼栋").selectOption({ label: "闵行·剑川路15号楼" });
     await p.getByLabel("房间号").fill(room);
   }
   await start(phone);
@@ -290,7 +290,11 @@ test("多图排序、本人重复提醒、跨会话通知与完工对照", async
   expect((await other.request.get(path + "/image?index=1")).status()).toBe(404);
   const duplicate =
     "/api/repair_orders/duplicates?" +
-    new URLSearchParams({ category: "门窗", building: "竹园 1 栋", room });
+    new URLSearchParams({
+      category: "门窗",
+      building: "闵行·剑川路15号楼",
+      room,
+    });
   expect((await (await other.request.get(duplicate)).json()).found).toBe(false);
   const page = await phone.context().newPage();
   await page.goto("/my/orders");
@@ -334,7 +338,11 @@ test("统计热力图、按筛选导出、预警队列和主题偏好", async ({
   await page.goto("/login");
   await fillLogin(page, "admin01");
   await page.getByText("维修统计").click();
-  await page.getByLabel("楼栋").selectOption({ label: "松园 3 栋" });
+  // Both routes have a building filter. Wait for the statistics view before changing it.
+  await page
+    .locator("main.stats")
+    .getByLabel("楼栋")
+    .selectOption({ label: "闵行·剑川路6号楼" });
   const grid = page.getByRole("table", { name: "楼栋故障热力图" });
   await expect(grid.locator("tbody tr")).toHaveCount(1);
   const [download] = await Promise.all([
@@ -397,7 +405,7 @@ test("调度方案仅允许本人确认，冲突回滚，勾选生效且不可�
           requestId: crypto.randomUUID(),
           category: "水暖",
           priority: "P0",
-          building: "明德楼",
+          building: "闵行·第四教学楼",
           room: "204",
           description: "演示排水管接口漏水",
           image: {
@@ -468,7 +476,7 @@ test("校方模型识图、工具调用、向量案例和统计流式解读", as
     fillLogin(desk, "admin01"),
   ]);
   await phone.getByText("我要报修").click();
-  await phone.getByLabel("楼栋").selectOption({ label: "松园 3 栋" });
+  await phone.getByLabel("楼栋").selectOption({ label: "闵行·剑川路6号楼" });
   await phone.getByLabel("房间号").fill("AI402");
   await phone.getByPlaceholder(/请描述/).fill("接口漏水");
   await phone

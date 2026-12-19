@@ -1,7 +1,16 @@
 import axios from "axios";
 import { defineStore } from "pinia";
 import { ref } from "vue";
-import { Droplets, Zap, DoorOpen, Armchair, Shapes } from "lucide-vue-next";
+import {
+  Droplets,
+  Zap,
+  DoorOpen,
+  Armchair,
+  Shapes,
+  Snowflake,
+  KeyRound,
+  Projector,
+} from "lucide-vue-next";
 export const api = axios.create({ baseURL: "/api", timeout: 15000 });
 api.interceptors.request.use(async (config) => {
   if (config.method !== "get") {
@@ -14,6 +23,7 @@ export const useSession = defineStore("session", {
   state: () => ({
     user: null,
     checked: false,
+    pendingDraft: null,
     options: { buildings: [], categories: [] },
   }),
   getters: {
@@ -29,12 +39,14 @@ export const useSession = defineStore("session", {
         this.options = (await api.get("/options")).data;
         this.user = data;
       } catch {
+        this.pendingDraft = null;
         this.user = null;
       }
       this.checked = true;
     },
     async logout() {
       await api.post("/auth/logout");
+      this.pendingDraft = null;
       this.user = null;
     },
   },
@@ -44,10 +56,14 @@ export const icons = {
   电气: Zap,
   门窗: DoorOpen,
   家具: Armchair,
+  空调: Snowflake,
+  门禁: KeyRound,
+  多媒体: Projector,
   其他: Shapes,
 };
 export const labels = {
   PENDING: "待派单",
+  RETURNED: "待补充",
   ASSIGNED: "待接单",
   IN_PROGRESS: "维修中",
   COMPLETED: "已完成",
@@ -74,7 +90,7 @@ export function message(e) {
       403: "登录已过期或无操作权限，请刷新",
       404: "未找到工单",
       409: "工单已更新，请核对最新状态",
-      413: "图片超过 5 MB 或像素过高",
+      413: "图片超过 5 MiB 或像素过高",
       415: "请选择有效的 JPG 或 PNG 图片",
     }[e.response?.status] || "请求失败，请检查网络后重试"
   );

@@ -25,11 +25,14 @@ export async function exportStats({
   service,
 }) {
   const summary = {
+    学校: "华东师范大学（课程演示）",
     开始日期: range.from,
     结束日期: range.to,
-    楼栋: range.building || "全部楼栋",
+    报修范围: range.building || "全部楼栋",
     提交工单: data.total,
     已完成: data.completed,
+    领用材料费: data.materialCost,
+    上期提交工单: daily.reduce((sum, d) => sum + d.prior, 0),
     评价数量: data.reviewCount,
     平均评分: data.averageRating ?? "—",
     ...service,
@@ -40,8 +43,8 @@ export async function exportStats({
     sheet("统计概览", ["统计项", "结果"], Object.entries(summary)),
     sheet(
       "每日提交量",
-      ["日期", "提交量"],
-      daily.map((r) => [r.d, r.n]),
+      ["日期", "提交量", "上期日期", "上期提交量"],
+      daily.map((r) => [r.d, r.n, r.previousDate, r.prior]),
     ),
     sheet(
       "楼栋明细",

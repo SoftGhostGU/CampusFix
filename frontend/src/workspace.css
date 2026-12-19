@@ -1,0 +1,919 @@
+/* Desktop shell and queue. Containers track the remaining workspace when the assistant is pinned. */
+:root {
+  --assistant-width: 430px;
+}
+:root:not([data-theme="dark"]) :is(.office, .student, .dispatcher) {
+  --background: #fff;
+  --card: #fff;
+  --foreground: #192e31;
+  --primary: #10634e;
+  --pine: var(--primary);
+  --paper: var(--card);
+  --rule: #e4e9e8;
+  --border: var(--rule);
+  --accent: #e6f3ed;
+  --sidebar: #f6f8f8;
+  --sidebar-accent: #dfede7;
+  --muted-foreground: #647479;
+  --mutedText: var(--muted-foreground);
+  --input: #d9e0de;
+}
+.office,
+.student {
+  background: var(--background);
+  color: var(--foreground);
+  min-height: 100dvh;
+  --num: "Segoe UI", "Noto Sans SC Variable", sans-serif;
+}
+.student {
+  font-size: 14px;
+}
+.office {
+  font-size: 13px;
+}
+.pageArea {
+  min-width: 0;
+  container-type: inline-size;
+  container-name: page;
+}
+.docked {
+  margin-right: var(--assistant-width);
+}
+.officeBar,
+.rail nav small,
+.pageNum {
+  display: none;
+}
+.office .queue {
+  container: queue / inline-size;
+}
+.limit {
+  font-size: 12px;
+  color: var(--muted-foreground);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+.limit svg {
+  width: 14px;
+}
+.limit.soon,
+.risk b {
+  color: #a35c06;
+}
+.limit.overdue {
+  color: var(--destructive);
+}
+[data-theme="dark"] .limit.soon,
+[data-theme="dark"] .risk b {
+  color: #ffc477;
+}
+.ticket .limit {
+  font-weight: 450;
+  margin: 0;
+}
+.office .queue .heading button {
+  border: 1px solid var(--rule);
+  height: 34px;
+  border-radius: 7px;
+  font-size: 13px;
+  gap: 7px;
+  padding-inline: 11px;
+}
+.office .queue .heading .launch {
+  background: var(--pine);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+.office .queue .heading .refresh {
+  order: -1;
+  width: 34px;
+  padding: 0;
+}
+.office .queue .heading .queueTitle {
+  order: -2;
+  margin-right: auto;
+  white-space: nowrap;
+}
+.office .queue .heading svg {
+  width: 15px;
+}
+.office .queue .heading .risk {
+  margin-left: 0;
+}
+.office .queue .heading .risk:hover,
+.refresh:hover {
+  background: var(--accent);
+}
+.office .detailsHead b {
+  font-size: 14px;
+  color: var(--foreground);
+  margin-right: auto;
+}
+.detailFields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+  padding: 16px 0;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.detailFields :is(b, a) {
+  display: block;
+  font-size: 13px;
+  color: var(--foreground);
+  font-weight: 500;
+  margin-top: 3px;
+}
+.detailFields a,
+.assignHead button {
+  color: var(--pine);
+}
+.drawer .assetRef:has(a) {
+  display: none;
+}
+.drawer .target:is(.soon, .overdue) {
+  padding: 10px 12px;
+  border-radius: 7px;
+  margin-top: 14px;
+  background: color-mix(in srgb, currentColor 7%, var(--card));
+}
+.drawer .target.soon {
+  color: #a2630b;
+}
+.drawer .target.overdue {
+  color: var(--destructive);
+}
+.drawer .target strong {
+  float: right;
+}
+.drawer .detailTitle h1 {
+  font-size: 21px;
+}
+.drawer .detailBody h2,
+.operations label {
+  font-size: 14px;
+}
+.assignHead,
+.assigneePick {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.assignHead {
+  margin-bottom: 8px;
+}
+.assigneePick small {
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.operations .assigneePick select {
+  margin-top: 0;
+  min-width: 0;
+  flex: 1;
+  font-size: 14px;
+}
+.operations:has(.assignHead):not(:has(textarea)) {
+  position: relative;
+  padding-bottom: 18px;
+}
+.operations:has(.assignHead):not(:has(textarea)) .altActions {
+  position: absolute;
+  bottom: 18px;
+  left: 24px;
+  width: 30%;
+  margin: 0;
+}
+.operations:has(.assignHead):not(:has(textarea)) .altActions button {
+  width: 100%;
+  border-radius: 7px;
+  border: 1px solid var(--rule);
+  min-height: 42px;
+  text-decoration: none;
+}
+.operations:has(.assignHead):not(:has(textarea)) .primary {
+  width: 61%;
+  margin-left: 39%;
+  min-height: 42px;
+}
+.office .columns,
+.ticket .subject small,
+.ticket .place,
+.office .ticket time,
+.office .ticket .person {
+  color: var(--muted-foreground);
+}
+.office .columns,
+.student .columns {
+  background: var(--sidebar);
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  height: 36px;
+}
+.office .ticket .avatar {
+  width: 25px;
+  height: 25px;
+  font-size: 12px;
+  margin-right: 8px;
+  vertical-align: middle;
+  color: #22614f;
+}
+.ticket .avatar.other {
+  background: #e9e8fc;
+  color: #574896;
+}
+.ticket .avatar:has(svg) {
+  border: 1px dashed var(--input);
+  background: transparent;
+  color: var(--muted-foreground);
+}
+.ticket .avatar svg {
+  width: 13px;
+}
+.office .row .person {
+  font-size: 13px;
+}
+.office .tabs button,
+.office .pagination select,
+.office .tools input,
+.office .tools select {
+  font-size: 13px;
+}
+.office .tabs span,
+.office .pagination {
+  font-size: 12px;
+}
+.tabs button[aria-pressed="true"] span,
+.pagination .pageNum[aria-current] {
+  background: var(--accent);
+  border-radius: 5px;
+  color: var(--pine);
+  padding: 1px 5px;
+}
+.office .ticket[aria-current="true"] {
+  background: var(--accent);
+  box-shadow: inset 3px 0 var(--pine);
+}
+.status.RETURNED {
+  background: #ffebdf;
+  color: #a1482a;
+}
+@media (min-width: 961px) {
+  .officeBar {
+    height: 55px;
+    display: flex;
+    gap: 13px;
+    align-items: center;
+    padding: 0 32px;
+    border-bottom: 1px solid var(--rule);
+    color: var(--muted-foreground);
+  }
+  .officeBar button {
+    height: 34px;
+  }
+  .officeBar span {
+    padding-left: 18px;
+    margin-left: 5px;
+    border-left: 1px solid var(--rule);
+  }
+  .officeBar b:before {
+    content: attr(data-title);
+    color: var(--foreground);
+  }
+  .officeBar time {
+    margin-left: auto;
+    font-size: 12px;
+  }
+  .officeBar svg {
+    width: 16px;
+  }
+  .office.collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .office.collapsed .rail {
+    display: none;
+  }
+  .rail {
+    padding: 0 13px 16px;
+    overflow-y: auto;
+  }
+  .rail > a {
+    justify-content: start;
+    height: 76px;
+    flex: none;
+    padding-left: 11px;
+  }
+  .rail .brand {
+    font-size: 20px;
+  }
+  .rail nav {
+    margin: 0 0 20px;
+    gap: 4px;
+  }
+  .rail nav small {
+    display: block;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    margin: 24px 12px 5px;
+  }
+  .rail nav small:first-child {
+    margin-top: 10px;
+  }
+  .rail nav a {
+    height: 38px;
+    padding: 0 12px;
+    gap: 11px;
+  }
+  .rail .assistantEntry,
+  .rail .bell {
+    flex: none;
+  }
+  .office .queue {
+    padding: 0 32px 6px;
+  }
+  .office .split .queue {
+    padding-inline: 22px;
+  }
+  .office .queue .heading {
+    min-height: 82px;
+    gap: 9px;
+  }
+  .office .tabs {
+    margin-top: 0;
+  }
+  .office .tabs button {
+    height: 42px;
+  }
+  .office .tools {
+    padding: 17px 0;
+    gap: 8px;
+  }
+  .office .tools :is(label, .dates, .reset) {
+    height: 34px;
+  }
+  .office .tools .keyword {
+    max-width: 276px;
+  }
+  .office .queue .heading h1,
+  .office .stats h1 {
+    font-size: 23px;
+    letter-spacing: -0.5px;
+  }
+  .office .pageArea:has(.split) .officeBar {
+    margin-right: 420px;
+  }
+  .office .split .drawer {
+    margin-top: -55px;
+    position: sticky;
+    top: 0;
+  }
+  .office .drawer .detailsHead {
+    padding-block: 5px;
+    min-height: 55px;
+  }
+  .office .ticket,
+  .office .ticket .subject strong {
+    font-size: 13px;
+  }
+  .office .ticket {
+    min-height: 55px;
+  }
+  .office .pagination {
+    padding-block: 13px;
+  }
+  .office .queue .heading {
+    justify-content: start;
+  }
+}
+@media (min-width: 1301px) {
+  .office {
+    grid-template-columns: 203px minmax(0, 1fr);
+  }
+}
+@media (min-width: 761px) {
+  .office .queue .row {
+    grid-template-columns:
+      minmax(154px, 2.15fr) minmax(104px, 1.4fr) minmax(78px, 1fr)
+      minmax(88px, 1fr) minmax(108px, 1.25fr) minmax(91px, 1.02fr) minmax(
+        65px,
+        0.7fr
+      );
+    gap: 9px;
+    padding-inline: 13px;
+  }
+  .ticket .action svg {
+    display: none;
+  }
+  .pagination {
+    gap: 7px;
+  }
+  .pagination button {
+    width: 29px;
+    height: 29px;
+  }
+  .pagination .pageNum {
+    display: inline-flex;
+    border: none;
+  }
+  .pageTotal {
+    display: none;
+  }
+  .office .tabs {
+    gap: 24px;
+  }
+  .office .ticket .status {
+    padding: 3px 8px;
+    font-weight: 500;
+  }
+  .student .queue .row {
+    grid-template-columns: minmax(180px, 1.65fr) 1.25fr 1fr 1.12fr 0.68fr;
+  }
+  .student .queue {
+    max-width: 1202px;
+    padding-top: 27px;
+  }
+  .student .mast {
+    height: 67px;
+    padding-inline: max(26px, (100% - 1150px)/2);
+  }
+  .student .queue .heading {
+    height: 188px;
+    padding: 0 37px;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-content: center;
+    justify-content: start;
+    gap: 12px;
+    border-radius: 14px;
+    background:
+      linear-gradient(90deg, #e4f1eb 24%, #e4f1ebdd 32%, #e4f1eb00 63%),
+      url(/campus.webp) right 52% / 78% auto no-repeat;
+    color: #153e33;
+    background-color: #e4f1eb;
+  }
+  .queueTitle p {
+    margin: 9px 0;
+  }
+  .student .heading h1 {
+    font-size: 27px;
+  }
+  .student .queueTitle {
+    width: 100%;
+  }
+  .student .heading :is(.primary, .lookupButton) {
+    border-radius: 7px;
+    padding: 0 16px;
+    font-size: 13px;
+    min-height: 37px;
+    margin: 0;
+  }
+  .lookupButton {
+    background: white;
+    border: 1px solid #dce3e1;
+    color: #18372e;
+  }
+  .lookupButton svg {
+    width: 16px;
+  }
+  .student .featured {
+    display: flex;
+  }
+  .student .ticket:hover {
+    background: var(--accent);
+  }
+  .student .queue .tabs {
+    margin-top: 22px;
+  }
+}
+@container page (max-width:950px) {
+  .office .queue:not(.split .queue) {
+    padding-inline: 20px;
+  }
+  .office .queue .tools {
+    flex-wrap: wrap;
+  }
+  .office .queue .tools .keyword {
+    flex: 1;
+    min-width: 128px;
+  }
+}
+@container page (max-width:940px) {
+  .office .split {
+    display: block;
+  }
+  .office .split .queue {
+    display: none;
+  }
+  .office .pageArea .split .drawer {
+    margin-top: 0;
+    max-width: 740px;
+    margin-inline: auto;
+    border: 0;
+    height: auto;
+  }
+  .office .officeBar {
+    margin-right: 0 !important;
+  }
+}
+@container queue (max-width:790px) {
+  .office .queue .row {
+    grid-template-columns:
+      minmax(120px, 2fr) minmax(96px, 1.2fr) 86px minmax(105px, 1fr)
+      68px;
+    gap: 8px;
+  }
+  .office .queue .row :is(.person, .submitted, time) {
+    display: none;
+  }
+  .office .queue .row .action {
+    display: flex;
+  }
+  .office .queue .tabs {
+    gap: 16px;
+  }
+  .office .tools .keyword {
+    flex: 1;
+    min-width: 120px;
+  }
+  .office .queue .tools .sort span {
+    display: none;
+  }
+}
+@container queue (min-width:791px) {
+  .office .split .queue .row .action {
+    display: flex;
+  }
+  .office .split .queue .person {
+    display: block;
+  }
+}
+@container queue (max-width:660px) {
+  .office .queue .tabs {
+    gap: 12px;
+  }
+  .office .queue .tools .keyword {
+    flex-basis: 100%;
+  }
+  .office .queue .tools {
+    padding-block: 10px;
+  }
+}
+.featured {
+  display: none;
+  border: 1px solid var(--rule);
+  border-radius: 11px;
+  padding: 22px 26px;
+  margin-top: 23px;
+  align-items: center;
+  gap: 20px;
+}
+.featured img,
+.placeholderPhoto {
+  width: 103px;
+  height: 88px;
+  object-fit: cover;
+  border-radius: 8px;
+  flex: none;
+}
+.placeholderPhoto {
+  display: grid;
+  place-items: center;
+  color: var(--pine);
+  background: var(--accent);
+}
+.featureText {
+  margin-right: auto;
+  min-width: 0;
+}
+.featureText h2 {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  font-size: 16px;
+}
+.featureText small {
+  display: flex;
+  gap: 5px;
+  margin: 8px 0;
+  align-items: center;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.featureText svg {
+  width: 14px;
+}
+.featured .tracker {
+  width: 36%;
+  margin: 0 2% 0 0;
+  flex: none;
+}
+.featured button {
+  color: var(--pine);
+  font-weight: 550;
+  font-size: 13px;
+  white-space: nowrap;
+  flex: none;
+}
+.student .outcome {
+  border: 0;
+  background: var(--accent);
+  border-radius: 8px;
+  padding: 14px;
+}
+.student .outcome .avatar {
+  float: left;
+  margin-right: 12px;
+  width: 28px;
+  height: 28px;
+  color: #185440;
+}
+@media (max-width: 760px) {
+  .student .lookupButton,
+  .student .queueTitle p {
+    display: none;
+  }
+  .student .editor,
+  .student .detail {
+    font-size: 14px;
+  }
+  .student .detailTitle h1,
+  .student .editor h1 {
+    font-size: 22px;
+  }
+  .student .detail .photo img {
+    height: 160px;
+  }
+  .student .detail .metadata,
+  .student .detail .description {
+    font-size: 14px;
+  }
+  .student .detailBody h2,
+  .student .detailBody .timeline li {
+    font-size: 14px;
+  }
+  .office .queue .ticket {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .office .queue .row .action,
+  .office .queue .row .person {
+    display: none;
+  }
+  .office .queue .row time {
+    display: block;
+    grid-column: 2;
+    grid-row: 2;
+  }
+  .office .queue .ticket .limit {
+    grid-row: 3;
+    grid-column: 1 / -1;
+  }
+  .office .queue .ticket .limit:not(.soon, .overdue) {
+    display: none;
+  }
+  .office .queue .heading button {
+    padding-inline: 7px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .office .queue .heading h1 {
+    font-size: 20px;
+  }
+  .office .queue .heading {
+    gap: 5px;
+  }
+  .office .queue .tools .keyword {
+    flex-basis: 100%;
+    height: 40px;
+  }
+}
+@media (max-width: 370px) {
+  .office .queue .heading .risk svg {
+    display: none;
+  }
+  .office .queue .heading button {
+    padding-inline: 5px;
+  }
+}
+@media (max-width: 1150px) and (min-width: 961px) {
+  .office .pageArea:has(.split) .officeBar {
+    margin-right: 0;
+  }
+  .office .split .drawer {
+    margin-top: 0;
+    height: auto;
+  }
+}
+
+.rail .myCount {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.keyword kbd {
+  font: 12px "Segoe UI";
+  border: 1px solid var(--rule);
+  padding: 0 6px;
+  border-radius: 4px;
+  color: var(--muted-foreground);
+}
+.featureTitle,
+.adjacent {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.drawer .adjacent {
+  gap: 0;
+  border-inline-end: 1px solid var(--rule);
+  padding-right: 6px;
+  margin-right: 6px;
+}
+.drawer .adjacent button {
+  min-height: 28px;
+  margin: 0;
+  width: 28px;
+}
+.adjacent svg {
+  width: 15px;
+}
+@media (max-width: 960px) {
+  .rail .myCount,
+  .keyword kbd {
+    display: none;
+  }
+}
+@container page (min-width:1020px) {
+  .student .queueControls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--rule);
+    margin: 18px 0 7px;
+    gap: 12px;
+  }
+  .student .queueControls .tabs {
+    margin: 0;
+    border: none;
+    gap: 18px;
+  }
+  .student .queueControls .tabs button {
+    height: 58px;
+  }
+  .student .queueControls .tools {
+    padding: 0;
+    gap: 8px;
+  }
+  .student .queueControls .keyword {
+    width: 205px;
+  }
+  .student .queueControls .sort span {
+    display: none;
+  }
+}
+@media (min-width: 761px) {
+  .mast nav a[href="/my/orders"] {
+    order: -1;
+    font-weight: 600;
+    color: var(--pine);
+  }
+  .mast nav a[href="/my/orders"] svg {
+    display: none;
+  }
+  .mast nav .assistantEntry {
+    padding-left: 20px;
+    border-left: 1px solid var(--rule);
+  }
+}
+@container page (max-width:960px) {
+  .management .heading {
+    row-gap: 9px;
+  }
+}
+@media (max-width: 370px) {
+  .drawer .detailsHead {
+    padding-inline: 12px;
+  }
+  .drawer .detailsHead b {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .student:has(.editor) .mast {
+    display: none;
+  }
+  .student .editor {
+    padding-top: 0;
+    padding-bottom: 21px;
+  }
+  .student .editor form {
+    gap: 15px;
+  }
+  .student .detailBody .outcome {
+    min-height: 56px;
+  }
+  .student .detailBody > section {
+    margin-top: 18px;
+  }
+}
+@media (min-width: 761px) {
+  .queue .featured .status {
+    font-size: 12px;
+  }
+  .student .queue .ticket .action {
+    white-space: nowrap;
+  }
+}
+
+.mast > a:first-child {
+  display: flex;
+  align-items: center;
+}
+.ecnuName {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--rule);
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.ticket .place small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--muted-foreground);
+}
+.office .tools .locationPick {
+  width: 181px;
+  max-width: 100%;
+}
+@container queue (max-width: 910px) {
+  .office .tools .locationPick {
+    width: 155px;
+  }
+}
+@media (max-width: 760px) {
+  .ecnuName {
+    display: none;
+  }
+  .ticket .place small {
+    display: inline;
+  }
+  .ticket .place small::before {
+    content: " · ";
+  }
+}
+
+.drawer.switched {
+  animation: none;
+}
+@media (min-width: 761px) {
+  .office .ticket .place small,
+  .office .ticket .person,
+  .office .ticket time {
+    color: var(--foreground);
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .office .ticket time {
+    white-space: normal;
+    font-variant-numeric: tabular-nums;
+  }
+  .office .ticket .place small {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.3;
+  }
+  @container queue (min-width:520px) and (max-width:790px) {
+    .office .queue .row {
+      grid-template-columns:
+        minmax(120px, 1.45fr) minmax(95px, 1.2fr)
+        80px minmax(80px, 1fr) 92px;
+    }
+    .office .queue .row :is(.person, .submitted, time) {
+      display: block;
+    }
+    .office .queue .row :is(.person .avatar, .action) {
+      display: none;
+    }
+  }
+  @container queue (min-width:520px) and (max-width:635px) {
+    .office .queue .row .limit {
+      display: none;
+    }
+  }
+  @container queue (min-width:636px) and (max-width:790px) {
+    .office .queue .row {
+      grid-template-columns:
+        minmax(134px, 1.45fr) minmax(106px, 1.2fr)
+        76px minmax(58px, 0.7fr) 106px 92px;
+      gap: 6px;
+    }
+  }
+}

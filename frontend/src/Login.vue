@@ -3,6 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ref } from "vue";
+import { useEventListener } from "@vueuse/core";
 import { useRoute, useRouter } from "vue-router";
 import {
   ArrowRight,
@@ -13,6 +14,11 @@ import {
 } from "lucide-vue-next";
 import Brand from "./Brand.vue";
 import { api, useSession, message } from "./shared";
+const viewport = window.visualViewport;
+const compact = ref((viewport?.height ?? innerHeight) <= 540);
+useEventListener(viewport || window, "resize", () => {
+  compact.value = (viewport?.height ?? innerHeight) <= 540;
+});
 const username = ref(""),
   password = ref(""),
   visible = ref(false),
@@ -21,22 +27,6 @@ const username = ref(""),
 const route = useRoute(),
   router = useRouter(),
   s = useSession();
-function parallax(e) {
-  if (
-    e.pointerType !== "mouse" ||
-    !matchMedia(
-      "(min-width: 961px) and (prefers-reduced-motion: no-preference)",
-    ).matches
-  )
-    return;
-  const el = e.currentTarget;
-  el.style.setProperty("--dx", (e.clientX / innerWidth - 0.5) * 14 + "px");
-  el.style.setProperty("--dy", (e.clientY / innerHeight - 0.5) * 12 + "px");
-}
-function resetPhoto(e) {
-  e.currentTarget.style.removeProperty("--dx");
-  e.currentTarget.style.removeProperty("--dy");
-}
 async function login() {
   if (busy.value) return;
   busy.value = true;
@@ -52,7 +42,10 @@ async function login() {
     await s.restore();
     if (!s.user) throw Error();
     const next = String(route.query.next || "");
-    await router.replace(next.startsWith(s.home + "/") ? next : s.home);
+    const assetLink = /^\/my\/orders\/new\?asset=[A-Z0-9-]{3,24}$/.test(next);
+    await router.replace(
+      assetLink || next.startsWith(s.home + "/") ? next : s.home,
+    );
   } catch (e) {
     error.value = message(e);
     password.value = "";
@@ -62,19 +55,19 @@ async function login() {
 }
 </script>
 <template>
-  <main class="login" @pointermove="parallax" @pointerleave="resetPhoto">
+  <main class="login" :class="{ compact }">
     <section>
       <Brand />
       <form @submit.prevent="login">
-        <h1>登录校园报修</h1>
-        <p>使用校园账号登录，提交报修或处理工单。</p>
+        <h1>华东师大校园报修</h1>
+        <p>使用演示账号，处理闵行、普陀两校区的报修。</p>
         <Label for="username">账号</Label>
         <div class="credential">
           <UserRound /><Input
             id="username"
             v-model="username"
             autocomplete="username"
-            placeholder="请输入账号"
+            placeholder="请输入演示账号"
             required
           />
         </div>
@@ -100,10 +93,44 @@ async function login() {
           >{{ busy ? "正在登录…" : "登录" }}<ArrowRight
         /></Button>
       </form>
-      <small>校园后勤服务中心</small>
+      <small>华东师范大学 · JavaEE 课程项目，非校方报修入口</small>
     </section>
     <figure>
       <img src="/campus.webp" alt="傍晚松树掩映下的校园教学楼和连廊" />
     </figure>
   </main>
 </template>
+
+<style scoped>
+@media (max-width: 760px) {
+  .login .credential input {
+    font-size: 16px;
+  }
+  .login > section {
+    height: auto;
+  }
+}
+@media (max-width: 760px) {
+  .login.compact:focus-within > figure,
+  .login.compact:focus-within .brand,
+  .login.compact:focus-within form > :is(h1, p:not(.error)) {
+    display: none;
+  }
+  .login.compact:focus-within {
+    min-height: 0;
+  }
+  .login.compact:focus-within > section {
+    padding-block: 8px;
+    gap: 0;
+  }
+  .login.compact:focus-within label {
+    margin: 6px 0 4px;
+  }
+  .login.compact:focus-within .primary {
+    margin-top: 12px;
+  }
+  .login.compact .credential input {
+    height: 42px;
+  }
+}
+</style>

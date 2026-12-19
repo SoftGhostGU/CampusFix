@@ -11,6 +11,7 @@ import {
 defineProps({ state: String, pendingReview: Boolean });
 const signs = {
   PENDING: Clock3,
+  RETURNED: Clock3,
   ASSIGNED: UserRoundCheck,
   IN_PROGRESS: LoaderCircle,
   COMPLETED: CircleCheck,

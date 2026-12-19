@@ -1,5 +1,6 @@
 package campus.ai;
 
+import campus.domain.CampusLocation;
 import campus.dto.OrderChange;
 import campus.repository.UserRepository;
 import campus.repository.DispatchRepository;
@@ -7,12 +8,15 @@ import campus.service.OrderService;
 import campus.exception.ApiException;
 import java.time.Instant;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
+
+import campus.domain.CampusLocation;
 import reactor.core.publisher.Flux;
-import org.springframework.scheduling.annotation.Scheduled;
+
+import campus.domain.CampusLocation;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import campus.domain.CampusLocation;
 import static campus.ai.DispatchTools.*;
 import static campus.exception.ApiException.require;
 import static org.springframework.http.HttpStatus.*;
@@ -25,22 +29,18 @@ public class DispatchService {
     public record Suggestion(Job job, Worker worker, int load, int similar) {}
     public record Plan(String token, long owner, Instant expiry, List<Suggestion> items) {}
     public record Confirmation(String token, List<Long> ids) {}
-    private final Map<String, Plan> plans = new ConcurrentHashMap<>();
+    private final DispatchPlans plans;
     private final CampusModel model;
     private final DispatchRepository data;
     private final OrderService orders;
     private final UserRepository users;
 
-    public DispatchService(CampusModel model, DispatchRepository data, OrderService orders, UserRepository users) {
+    public DispatchService(CampusModel model, DispatchRepository data, OrderService orders, UserRepository users, DispatchPlans plans) {
+        this.plans = plans;
         this.model = model;
         this.data = data;
         this.orders = orders;
         this.users = users;
-    }
-
-    @Scheduled(fixedDelay = 60000)
-    void purge() {
-        plans.values().removeIf(p -> !p.expiry().isAfter(Instant.now()));
     }
 
     public Map<String,Object> ask(String name, String question, String preset) {
@@ -50,19 +50,26 @@ public class DispatchService {
         switch (Objects.toString(preset, "")) {
             case "workload" -> tools.workload();
             case "week" -> tools.statistics(Period.week);
-            case "pending", "risk" -> tools.queue(Period.all, Category.全部, Urgency.ALL,
+            case "pending", "risk" -> tools.queue(Period.all, "全部", Urgency.ALL,
                     preset.equals("risk") ? State.ACTIVE : State.PENDING, preset.equals("risk"), "全部", false);
-            case "suggest" -> tools.queue(Period.all, Category.全部, Urgency.ALL, State.PENDING, false, "全部", true);
+            case "suggest" -> tools.queue(Period.all, "全部", Urgency.ALL, State.PENDING, false, "全部", true);
             case "" -> {
                 require(question != null && !question.isBlank() && question.length() <= 240, BAD_REQUEST, "请输入 1–240 字的问题");
                 model.dispatch(CampusModel.clean(question), tools);
             }
             default -> throw new ApiException(BAD_REQUEST, "无效查询");
         }
-        Scope scope = tools.selected();
+        require(tools.selected()!=null && List.of("queue","workload","statistics").contains(tools.selected().tool()),
+                BAD_REQUEST,"请在跨页面助手中查询设备、库存或周报");
+        return execute(name,tools.selected(),preset == null || preset.isBlank() ? "ecnu-max" : "工单数据库");
+    }
+
+    Map<String,Object> execute(String name, Scope scope, String source) {
+        var actor = users.actor(name);
+        require(actor.admin(), FORBIDDEN, "仅管理员可使用调度助手");
         var result = new LinkedHashMap<String,Object>();
         result.put("scope", scope);
-        result.put("source", preset == null || preset.isBlank() ? "ecnu-max" : "工单数据库");
+        result.put("source",source);
         if ("statistics".equals(scope.tool())) {
             result.put("stats", data.stats(scope.period()));
             return result;
@@ -72,10 +79,11 @@ public class DispatchService {
             result.put("workers", staff);
             return result;
         }
-        var building = orders.options().get("buildings").stream()
-                .filter(b -> b.replace(" ", "").equals(scope.building().replace(" ", ""))).findFirst();
-        require("全部".equals(scope.building()) || building.isPresent(), BAD_REQUEST, "请指定系统中已有的楼栋");
-        var matches = data.jobs(scope, building.orElse(null));
+        var options = orders.options();
+        require("全部".equals(scope.category()) || options.get("categories").contains(scope.category()),
+                BAD_REQUEST, "请指定系统中已有的故障类型");
+        String building = CampusLocation.resolve(scope.building(),options.get("buildings"));
+        var matches = data.jobs(scope, "全部".equals(building) ? null : building);
         result.put("more", matches.size() > 20);
         List<Job> jobs = matches.stream().limit(20).toList();
         if (!scope.propose() || jobs.isEmpty()) {
@@ -98,7 +106,7 @@ public class DispatchService {
             load.merge(best.id(), 1, Integer::sum);
         }
         var plan = new Plan(UUID.randomUUID().toString(), actor.id(), Instant.now().plusSeconds(300), List.copyOf(items));
-        plans.put(plan.token(), plan);
+        plans.save(plan);
         result.put("plan", plan);
         return result;
     }
@@ -115,7 +123,7 @@ public class DispatchService {
         var selected = plan.items().stream().filter(s -> input.ids().contains(s.job().id()))
                 .sorted(Comparator.comparingLong(s -> s.job().id())).toList();
         require(selected.size() == input.ids().size(), BAD_REQUEST, "工单不在本次方案内或被重复选择");
-        require(plans.remove(plan.token(), plan), CONFLICT, "方案已使用，请刷新");
+        require(plans.consume(plan), CONFLICT, "方案已使用，请刷新");
         for (var item : selected) {
             orders.change(name, item.job().id(), "assign",
                     new OrderChange(item.job().version(), item.worker().id(), null, null, null));

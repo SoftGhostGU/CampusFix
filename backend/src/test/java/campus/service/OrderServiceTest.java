@@ -43,6 +43,11 @@ class OrderServiceTest {
 
     @Test
     void workflowDoesNotAllowSkippingOrReopening() {
+        assertTrue(PENDING.canMoveTo(RETURNED));
+        assertTrue(RETURNED.canMoveTo(PENDING));
+        assertTrue(RETURNED.canMoveTo(CANCELED));
+        assertFalse(RETURNED.canMoveTo(ASSIGNED));
+        assertTrue(ASSIGNED.canMoveTo(ASSIGNED));
         assertTrue(PENDING.canMoveTo(CANCELED));
         assertTrue(PENDING.canMoveTo(ASSIGNED));
         assertTrue(ASSIGNED.canMoveTo(IN_PROGRESS));
@@ -135,7 +140,7 @@ class OrderServiceTest {
 
     @Test
     void legacySubmissionDefaultsToNormalAndRetryRequiresSamePhotoOrder() {
-        var form = new OrderForm("12345678", "门窗", "明德楼", "201", "窗框雨天出现渗水", null);
+        var form = new OrderForm("12345678", "门窗", "闵行·第四教学楼", "201", "窗框雨天出现渗水", null, null);
         assertEquals(Priority.P2, form.priority());
         var one = new OrderImage("image/jpeg", new byte[]{1});
         var two = new OrderImage("image/jpeg", new byte[]{2});

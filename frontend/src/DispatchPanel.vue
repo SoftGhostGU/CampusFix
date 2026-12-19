@@ -1,5 +1,8 @@
 <script setup>
-import { ref, computed, onUnmounted } from "vue";
+import { ref, computed, watch, onUnmounted, nextTick } from "vue";
+import { useMediaQuery, useEventListener } from "@vueuse/core";
+import { useRoute, useRouter } from "vue-router";
+import AssistantResult from "./AssistantResult.vue";
 import {
   MessagesSquare,
   ArrowUp,
@@ -8,7 +11,7 @@ import {
   ArrowUpRight,
   Check,
 } from "lucide-vue-next";
-import { api, labels, message, toast } from "./shared";
+import { api, labels, message, toast, useSession } from "./shared";
 const emit = defineEmits(["assigned"]);
 const dialog = ref(),
   box = ref(),
@@ -22,21 +25,31 @@ const chosen = ref([]),
   confirmed = ref(0),
   expired = ref(false);
 const brief = ref(""),
+  completeBrief = ref(false),
   summarizing = ref(false);
 let summaryRequest, expiry;
 async function summarize() {
   const controller = new AbortController();
   summaryRequest = controller;
   summarizing.value = true;
+  completeBrief.value = false;
+  let failed = false;
   brief.value = "";
   try {
-    const { data } = await api.post("/ai/admin/brief", null, {
-      params: { period: answer.value.scope.period },
-      adapter: "fetch",
-      responseType: "stream",
-      timeout: 50000,
-      signal: controller.signal,
-    });
+    const insight = !!(answer.value.report || answer.value.history);
+    const { data } = await api.post(
+      insight ? "/ai/chat/interpret" : "/ai/admin/brief",
+      null,
+      {
+        params: insight
+          ? { context: context.value }
+          : { period: answer.value.scope.period },
+        adapter: "fetch",
+        responseType: "stream",
+        timeout: 50000,
+        signal: controller.signal,
+      },
+    );
     const stream = data.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     while (true) {
@@ -47,10 +60,14 @@ async function summarize() {
       for (const line of lines) {
         if (!line.startsWith("data:")) continue;
         const chunk = JSON.parse(line.slice(5));
-        if (chunk.error) brief.value = chunk.error;
-        else brief.value += chunk.text;
+        if (chunk.error) {
+          failed = true;
+          brief.value = chunk.error;
+        } else brief.value += chunk.text;
       }
     }
+    if (!controller.signal.aborted)
+      completeBrief.value = !failed && !!brief.value;
     if (!controller.signal.aborted && !brief.value)
       brief.value = "暂无解读，请以表格为准";
   } catch {
@@ -67,16 +84,129 @@ function stopBrief() {
 }
 onUnmounted(stopBrief);
 onUnmounted(() => clearTimeout(expiry));
-const commands = {
-  suggest: "推荐派单方案",
-  risk: "超时风险",
-  workload: "人员负载",
-  week: "近 7 天统计",
-  pending: "待派单清单",
+const s = useSession(),
+  route = useRoute(),
+  router = useRouter();
+const history = ref([]),
+  context = ref(null),
+  response = ref();
+const examples = computed(() =>
+  s.admin
+    ? [
+        "把今天紧急的水暖工单分配给负载最低的师傅",
+        "近 30 天闵行校区哪些楼栋水暖报修最多？",
+        "查看 WT-005 的维修记录和备料",
+      ]
+    : ["普陀校区中北18舍305室顶灯不亮", "我的工单现在处理到哪了？"],
+);
+const commands = computed(() =>
+  s.admin
+    ? {
+        ...(route.path === "/admin/assets" && route.query.code
+          ? { asset: "查询 " + route.query.code }
+          : { asset: "设备履历" }),
+        low: "低库存",
+        weekly: "维修周报",
+        suggest: "推荐派单方案",
+        risk: "超时风险",
+        workload: "人员负载",
+        week: "近 7 天统计",
+        pending: "待派单清单",
+      }
+    : {
+        ...(route.params.id ? { current: "当前工单" } : {}),
+        mine: "我的报修记录",
+        active: "未完成",
+        review: "待评价",
+        draft: "帮我报修",
+      },
+);
+function describe(a) {
+  if (a.personal?.length === 1) {
+    const item = a.personal[0];
+    return [a.note, item.orderNo, item.description].filter(Boolean).join(" · ");
+  }
+  if (a.note)
+    return (
+      a.note +
+      (a.draft
+        ? " " + [a.draft.building, a.draft.room, a.draft.description].join(" ")
+        : "")
+    );
+  if (a.report)
+    return (
+      a.report.start +
+      " 至 " +
+      a.report.end +
+      "，共 " +
+      a.report.totals.total +
+      " 单，已完成 " +
+      a.report.totals.finished +
+      " 单"
+    );
+  if (a.stock)
+    return (
+      a.stock
+        .map((m) => m.name + " " + m.stock + m.unit)
+        .join("、")
+        .slice(0, 160) || "没有匹配物资"
+    );
+  if (a.plan)
+    return confirmed.value
+      ? "已派发 " + confirmed.value + " 单"
+      : "推荐派单 " + a.plan.items.length + " 单，未执行";
+  if (a.workers)
+    return a.workers
+      .map((w) => w.name + " 在手 " + w.active + " 单")
+      .join("、")
+      .slice(0, 160);
+  if (a.stats)
+    return a.stats
+      .map((r) => r.category + " " + r.total + " 单")
+      .join("、")
+      .slice(0, 160);
+  return "列出 " + (a.jobs?.length || 0) + " 单";
+}
+async function clear() {
+  if (busy.value || sending.value) return;
+  try {
+    busy.value = true;
+    await api.delete("/ai/chat");
+    stopBrief();
+    clearTimeout(expiry);
+    context.value = null;
+    history.value = [];
+    question.value = input.value = error.value = "";
+    answer.value = null;
+  } catch (e) {
+    error.value = message(e);
+  } finally {
+    busy.value = false;
+  }
+}
+async function fillDraft(fields) {
+  if (
+    route.path === "/my/orders/new" &&
+    !confirm("带入草稿将更新已有报修内容，保留照片和已关联设备。继续吗？")
+  )
+    return;
+  if (route.path !== "/my/orders/new") {
+    const failed = await router.push("/my/orders/new");
+    if (failed) return;
+  }
+  s.pendingDraft = { owner: s.user.id, fields: { ...fields } };
+  dialog.value.close();
+}
+const periods = {
+  today: "今天提交",
+  all: "全部日期",
+  week: "近 7 天提交",
+  month: "近 30 天提交",
 };
-const periods = { today: "今天提交", all: "全部日期", week: "近 7 天提交" };
 const scope = computed(() => {
-  const s = answer.value.scope;
+  const s = answer.value?.scope;
+  if (!s || ["LOW", "STOCK", "ASSET", "PARTS"].includes(s.tool)) return "";
+  if (s.tool === "workload") return "当前负载及历史表现";
   return [
     periods[s.period],
     s.category !== "全部" && s.category,
@@ -96,19 +226,34 @@ async function query(preset) {
   stopBrief();
   busy.value = true;
   error.value = "";
+  if (answer.value && question.value) {
+    history.value = [
+      ...history.value.slice(-5),
+      { text: question.value, summary: describe(answer.value) },
+    ];
+  }
   chosen.value = [];
   confirmed.value = 0;
   expired.value = false;
   answer.value = null;
-  question.value = commands[preset] || text;
+  question.value = commands.value[preset] || text;
+  await nextTick();
+  if (response.value) response.value.scrollTop = 0;
   clearTimeout(expiry);
   try {
     const { data } = await api.post(
-      "/ai/admin/query",
-      { question: preset ? "" : text, preset },
+      "/ai/chat",
+      {
+        question: preset ? "" : text,
+        preset,
+        context: context.value,
+        assetCode: route.path === "/admin/assets" ? route.query.code : null,
+        orderId: route.params.id ? Number(route.params.id) : null,
+      },
       { timeout: 55000 },
     );
     answer.value = data;
+    context.value = data.context;
     if (data.plan) {
       chosen.value = data.plan.items.map((i) => i.job.id);
       expiry = setTimeout(
@@ -145,70 +290,126 @@ async function confirmPlan() {
     sending.value = false;
   }
 }
-function open() {
-  dialog.value.showModal();
-  if (window.innerWidth > 650) box.value.focus();
+const shown = ref(false);
+const wide = useMediaQuery("(min-width: 1260px)");
+const docked = computed(() => shown.value && wide.value);
+function display() {
+  const el = dialog.value;
+  if (!el) return;
+  if (el.open) el.close();
+  if (wide.value) el.show();
+  else el.showModal();
 }
+watch(wide, () => {
+  if (shown.value) display();
+});
+function closed() {
+  // A resize can switch the same dialog between modal and docked modes.
+  if (dialog.value?.open) return;
+  shown.value = false;
+  if (summarizing.value) stopBrief();
+}
+useEventListener(window, "keydown", (e) => {
+  if (
+    e.key === "Escape" &&
+    docked.value &&
+    !e.defaultPrevented &&
+    !document.querySelector("dialog:modal")
+  )
+    dialog.value?.close();
+});
+async function open(preset = "") {
+  if (!shown.value) {
+    shown.value = true;
+    await nextTick();
+    display();
+  }
+  if (window.innerWidth > 650) box.value?.focus();
+  if (preset) query(preset);
+}
+defineExpose({ open, docked });
 </script>
 <template>
-  <button
-    type="button"
-    class="assistLink launch"
-    @click="open"
-    aria-label="智能调度"
-  >
-    <MessagesSquare /><span>智能调度</span>
-  </button>
   <Teleport to="body">
     <dialog
+      v-if="shown"
       class="dispatcher"
       ref="dialog"
-      @close="stopBrief"
-      aria-label="智能调度面板"
+      :class="{ pinned: docked }"
+      @close="closed"
+      :aria-label="s.admin ? '智能调度面板' : '报修助手面板'"
       @click.self="dialog.close()"
     >
       <div class="inner">
         <header>
           <MessagesSquare :size="19" />
-          <h2>智能调度</h2>
-          <button aria-label="关闭调度助手" @click="dialog.close()">
+          <h2>{{ s.admin ? "维修助手" : "报修助手" }}</h2>
+          <button
+            class="resetChat"
+            v-if="question"
+            :disabled="busy || sending"
+            @click="clear"
+          >
+            新对话
+          </button>
+          <button
+            :aria-label="s.admin ? '关闭调度助手' : '关闭报修助手'"
+            @click="dialog.close()"
+          >
             <X />
           </button>
         </header>
-        <div class="response" aria-live="polite">
+        <div class="response" ref="response" aria-live="polite">
+          <details
+            class="previous"
+            v-if="history.length"
+            :key="history.length"
+            :open="!s.admin && history.length === 1"
+          >
+            <summary>前 {{ history.length }} 轮对话</summary>
+            <ol>
+              <li v-for="(turn, i) in history" :key="i">
+                <strong>{{ turn.text }}</strong><small>{{
+                  turn.summary
+                }}</small>
+              </li>
+            </ol>
+          </details>
           <div class="intro" v-if="!question">
-            <h3>今天的工单怎么安排？</h3>
+            <h3>{{ s.admin ? "今天想核对什么？" : "需要帮忙报修吗？" }}</h3>
             <p>
-              查询待处理工单、比较维修人员负载，或生成派单清单。只有确认后才会派单。
+              {{
+                s.admin
+                  ? "查设备和物资、生成周报，或核对派单清单。派单需要你确认。"
+                  : "可以分几次告诉我故障和位置。我会整理成草稿，由你补上照片并提交。"
+              }}
             </p>
             <button
+              v-for="example in examples"
+              :key="example"
               @click="
-                input = '把今天紧急的水暖工单分配给负载最低的师傅';
+                input = example;
                 box.focus();
               "
             >
-              把今天紧急的水暖工单分配给负载最低的师傅<ArrowUpRight />
-            </button>
-            <button
-              @click="
-                input = '最近七天各类报修有多少？';
-                box.focus();
-              "
-            >
-              最近七天各类报修有多少？<ArrowUpRight />
+              {{ example }}<ArrowUpRight />
             </button>
           </div>
           <div class="question" v-else>{{ question }}</div>
           <p v-if="busy" class="working">
-            <LoaderCircle class="spin" />正在核对工单和人员负载…
+            <LoaderCircle class="spin" />正在核对信息…
           </p>
           <template v-if="answer">
             <small
-              >{{ answer.source }} ·
-              {{
-                answer.scope.tool === "workload" ? "当前负载及历史表现" : scope
-              }}</small
+              >{{ answer.source
+              }}<template v-if="scope"> · {{ scope }}</template></small
             >
+            <AssistantResult
+              :answer="answer"
+              :insight="completeBrief ? brief : ''"
+              @close="dialog.close()"
+              @fill="fillDraft"
+            />
             <template v-if="answer.workers">
               <h3>{{ plan ? "分配前的人员负载" : "维修人员负载" }}</h3>
               <table>
@@ -264,6 +465,22 @@ function open() {
                 {{ summarizing ? "解读中…" : "AI 解读统计" }}
               </button>
               <p v-if="brief">{{ brief }}</p>
+            </template>
+            <template v-if="answer.report || answer.history">
+              <button
+                class="assistLink interpret"
+                @click="summarize"
+                :disabled="summarizing"
+              >
+                {{
+                  summarizing
+                    ? "解读中…"
+                    : answer.history
+                      ? "AI 解读履历"
+                      : "AI 解读报告"
+                }}
+              </button>
+              <p v-if="brief" class="brief">{{ brief }}</p>
             </template>
             <template v-if="answer.jobs">
               <h3>
@@ -376,10 +593,16 @@ function open() {
               ref="box"
               v-model="input"
               maxlength="240"
-              aria-label="调度问题"
+              :aria-label="s.admin ? '调度问题' : '报修问题'"
               rows="2"
               :disabled="busy || sending"
-              placeholder="输入问题或派单要求…"
+              :placeholder="
+                question
+                  ? '继续追问…'
+                  : s.admin
+                    ? '输入问题或派单要求…'
+                    : '描述故障或询问进度…'
+              "
               @keydown.enter.exact="
                 (e) => {
                   if (!e.isComposing) {
@@ -390,25 +613,89 @@ function open() {
               "
             ></textarea>
             <button
-              aria-label="发送调度问题"
+              :aria-label="s.admin ? '发送调度问题' : '发送报修问题'"
               :disabled="!input.trim() || busy || sending"
             >
               <ArrowUp />
             </button>
           </form>
-          <small>自然语言由 ChatECNU 解析，请核对筛选条件与清单。</small>
+          <small
+            >快捷查询使用本地数据。文字可能发往
+            ChatECNU，请勿填写隐私信息。</small
+          >
         </footer>
       </div>
     </dialog>
   </Teleport>
 </template>
 <style scoped>
-.launch {
-  border: 1px solid var(--rule);
-  padding: 5px 10px;
-  border-radius: 6px;
-  background: var(--paper);
+.interpret {
+  display: flex;
+  margin-top: 12px;
 }
+.brief {
+  padding: 10px 12px;
+  border-left: 3px solid var(--pine);
+  background: var(--accent);
+}
+
+.previous {
+  margin-bottom: 15px;
+  color: var(--muted-foreground);
+  font-size: 12px;
+}
+.previous summary {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+}
+.previous summary:before {
+  content: "＋ ";
+  color: var(--pine);
+}
+.previous[open] summary:before {
+  content: "− ";
+}
+.previous ol {
+  padding: 8px 0;
+  list-style: none;
+}
+.previous li {
+  padding: 8px 0;
+  border-block-end: 1px solid var(--rule);
+}
+.previous strong,
+.previous small {
+  display: block;
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+.previous strong {
+  width: fit-content;
+  max-width: 90%;
+  margin: 0 0 12px auto;
+  background: var(--accent);
+  color: var(--pine);
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  font-weight: 500;
+}
+header .resetChat {
+  font-size: 12px;
+  width: auto;
+}
+header .resetChat + button {
+  margin-left: 4px;
+}
+@media (max-width: 620px) {
+  .dispatcher[open] {
+    width: 100vw;
+  }
+}
+
 .dispatcher {
   position: fixed;
   margin: 0 0 0 auto;
@@ -422,6 +709,22 @@ function open() {
   background: var(--card);
   box-shadow: -12px 0 42px #112a2015;
   font-size: 14px;
+}
+.dispatcher.pinned {
+  inset: 0 0 0 auto;
+  width: var(--assistant-width);
+  font-size: 13px;
+  z-index: 40;
+  border-left: 1px solid var(--rule);
+  box-shadow: -4px 0 14px #10372e05;
+}
+.dispatcher.pinned header {
+  height: 55px;
+  padding-block: 10px;
+}
+.dispatcher.pinned .quick button {
+  border-radius: 16px;
+  font-size: 12px;
 }
 .dispatcher::backdrop {
   background: rgb(19 34 28 / 0.24);
@@ -626,12 +929,6 @@ form button {
   height: 30px;
 }
 @media (max-width: 620px) {
-  .launch span {
-    display: none;
-  }
-  .launch {
-    padding: 6px;
-  }
   .response,
   footer {
     padding-inline: 16px;

@@ -25,7 +25,7 @@ public class ImageService {
 
     public OrderImage decode(MultipartFile file) {
         require(!file.isEmpty(), BAD_REQUEST, "请上传现场照片");
-        require(file.getSize() <= 5 * 1024 * 1024, PAYLOAD_TOO_LARGE, "图片不能超过 5 MB");
+        require(file.getSize() <= 5 * 1024 * 1024, PAYLOAD_TOO_LARGE, "图片不能超过 5 MiB");
         try {
             byte[] bytes = file.getBytes();
             try (var input = new MemoryCacheImageInputStream(new ByteArrayInputStream(bytes))) {

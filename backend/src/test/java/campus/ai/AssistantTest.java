@@ -32,11 +32,11 @@ class AssistantTest {
         var users = mock(UserRepository.class);
         var data = mock(DispatchRepository.class);
         var orders = mock(OrderService.class);
-        var service = new DispatchService(mock(CampusModel.class), data, orders, users);
+        var service = new DispatchService(mock(CampusModel.class), data, orders, users, new DispatchPlans.Local());
         when(users.actor("a")).thenReturn(new Actor(1,true));
         when(users.actor("b")).thenReturn(new Actor(2,true));
         when(users.actor("c")).thenReturn(new Actor(3,false));
-        when(orders.options()).thenReturn(Map.of("buildings",List.of("明德楼")));
+        when(orders.options()).thenReturn(Map.of("buildings",List.of("闵行·第四教学楼")));
         when(data.workers()).thenReturn(List.of(new Worker(1,"甲",1,0,null,null),new Worker(2,"乙",1,2,2.0,4.0)));
         when(data.experience()).thenReturn(Map.of("门窗",Map.of(2L,2)));
         when(data.jobs(any(),isNull())).thenReturn(List.of(

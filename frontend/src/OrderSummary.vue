@@ -40,7 +40,9 @@ function duration(minutes) {
             >{{ title(order) }}</RouterLink
           >
         </th>
-        <td class="location">{{ order.building }} · {{ order.room }}</td>
+        <td class="location" :title="order.building + ' · ' + order.room">
+          {{ order.building }}<small>{{ order.room }}</small>
+        </td>
         <td>
           <time :datetime="order.created_time">{{
             stamp(order.created_time)
@@ -80,6 +82,14 @@ function duration(minutes) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.summaryTable tbody .location {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.summaryTable .location small {
+  display: block;
+  color: var(--muted-foreground);
 }
 .summaryTable time {
   font-size: 12px;

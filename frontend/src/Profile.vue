@@ -2,7 +2,7 @@
 import { onOrderChange } from "./live";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { reactive, ref, onMounted } from "vue";
+import { reactive, ref, onMounted, computed } from "vue";
 import OrderSummary from "./OrderSummary.vue";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -40,13 +40,15 @@ async function loadRecent() {
 }
 onMounted(loadRecent);
 onOrderChange(loadRecent);
+const dirty = computed(() =>
+  Object.keys(fields).some((key) => fields[key] !== (s.user?.[key] ?? "")),
+);
 useDraftGuard(
-  () =>
-    Object.keys(fields).some((key) => fields[key] !== (s.user?.[key] ?? "")),
+  () => dirty.value,
   () => busy.value,
 );
 async function save() {
-  if (busy.value) return;
+  if (busy.value || !dirty.value) return;
   busy.value = true;
   try {
     const submitted = { ...fields };
@@ -96,7 +98,7 @@ async function save() {
             placeholder="联系邮箱（选填）"
         /></label>
         <p class="error" v-if="err">{{ err }}</p>
-        <Button type="submit" class="primary" :disabled="busy"
+        <Button type="submit" class="primary" :disabled="busy || !dirty"
           ><Save />保存修改</Button
         >
         <button type="button" class="logout" @click="$emit('logout')">

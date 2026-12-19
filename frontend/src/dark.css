@@ -90,6 +90,7 @@
     background: #313b37;
     color: #bbc8c3;
   }
+  & .RETURNED,
   & .PENDING {
     background: #43341e;
     color: #ffcd81;

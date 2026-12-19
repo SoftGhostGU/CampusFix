@@ -39,11 +39,16 @@ public class UserRepository {
     }
 
     public List<Map<String, Object>> admins() {
-        return db.queryForList("select id,name from users where role='ADMIN' order by id");
+        return db.queryForList("""
+                select u.id,u.name,(select count(*) from repair_orders o where o.assignee_id=u.id
+                    and o.status in ('ASSIGNED','IN_PROGRESS')) active
+                from users u join staff_availability sa on sa.user_id=u.id
+                where u.role='ADMIN' and sa.enabled order by u.id
+                """);
     }
 
     public Optional<String> adminName(Long id) {
-        return db.queryForList("select name from users where id=? and role='ADMIN'", String.class, id)
+        return db.queryForList("select name from users join staff_availability on user_id=id where id=? and role='ADMIN' and enabled for share", String.class, id)
                 .stream().findFirst();
     }
 }

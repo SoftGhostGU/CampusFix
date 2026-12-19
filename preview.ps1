@@ -49,7 +49,7 @@ if (!(Test-CampusPort 8717)) {
     $env:CAMPUS_VECTOR_KEY, $env:CAMPUS_QDRANT, $env:DB_PASSWORD = $previous
   }
 }
-if (!(Test-Path -LiteralPath 'frontend\node_modules\write-excel-file')) {
+if (!(Test-Path -LiteralPath 'frontend\node_modules\qrcode')) {
   Push-Location frontend
   try {
     if (Test-Path -LiteralPath node_modules) { npm.cmd install } else { npm.cmd ci }

@@ -42,7 +42,7 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         String message = switch (status.value()) {
             case 400 -> "请检查输入内容";
             case 404 -> "未找到请求的资源";
-            case 413 -> "图片超过 5 MB 或像素过高";
+            case 413 -> "图片超过 5 MiB 或像素过高";
             case 415 -> "请选择有效的 JPG 或 PNG 图片";
             default -> status.is5xxServerError() ? "服务暂时不可用，请稍后重试" : "请求未能完成";
         };

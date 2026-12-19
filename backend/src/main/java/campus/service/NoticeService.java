@@ -27,6 +27,16 @@ public class NoticeService {
         return notices.recent(users.actor(name));
     }
 
+    public record Read(long userId,long through) {}
+
+    @Transactional
+    public long markRead(String name,long through) {
+        var actor = users.actor(name);
+        long saved = notices.markRead(actor,through);
+        events.publishEvent(new Read(actor.id(),saved));
+        return saved;
+    }
+
     // The caller's transaction also commits the order, images and timeline.
     public void record(long id, Long actor, String kind) {
         if (notices.insert(id, actor, kind)) {

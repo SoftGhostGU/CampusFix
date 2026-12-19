@@ -1,9 +1,24 @@
 <script setup>
 import { ref, onBeforeUnmount } from "vue";
 import { Camera, ChevronLeft, ChevronRight, X } from "lucide-vue-next";
-const props = defineProps({ compact: Boolean, disabled: Boolean });
+const props = defineProps({
+  compact: Boolean,
+  disabled: Boolean,
+  limit: { type: Number, default: 5 },
+});
 const files = defineModel({ required: true });
 const working = defineModel("working", { default: false });
+const input = ref(null),
+  replacing = ref(-1);
+function replacePhoto(i) {
+  replacing.value = i;
+  input.value.multiple = false;
+  input.value.click();
+}
+function resetPicker() {
+  replacing.value = -1;
+  input.value.multiple = true;
+}
 const error = ref(""),
   previews = ref([]),
   dragging = ref(-1);
@@ -37,10 +52,12 @@ async function resize(file) {
 async function add(event) {
   const selected = Array.from(event.target.files);
   event.target.value = "";
+  const index = replacing.value;
+  resetPicker();
   if (!selected.length || working.value || props.disabled) return;
   error.value = "";
-  if (files.value.length + selected.length > 5) {
-    error.value = "最多上传 5 张照片";
+  if (index < 0 && files.value.length + selected.length > props.limit) {
+    error.value = "最多上传 " + props.limit + " 张照片";
     return;
   }
   if (
@@ -51,7 +68,7 @@ async function add(event) {
         f.size > 5242880,
     )
   ) {
-    error.value = "请上传 JPG 或 PNG，每张不超过 5 MB";
+    error.value = "请上传 JPG 或 PNG，每张不超过 5 MiB";
     return;
   }
   working.value = true;
@@ -59,6 +76,14 @@ async function add(event) {
     const processed = [];
     for (const file of selected) processed.push(await resize(file));
     if (disposed) return;
+    if (index >= 0) {
+      const next = [...files.value];
+      URL.revokeObjectURL(previews.value[index]);
+      previews.value[index] = URL.createObjectURL(processed[0]);
+      next[index] = processed[0];
+      files.value = next;
+      return;
+    }
     previews.value.push(...processed.map((file) => URL.createObjectURL(file)));
     files.value = [...files.value, ...processed];
   } catch {
@@ -100,7 +125,16 @@ function remove(i) {
         @dragover.prevent
         @drop.prevent="move(dragging, i)"
       >
-        <img :src="src" :alt="'照片 ' + (i + 1)" draggable="false" />
+        <button
+          class="replacePhoto"
+          type="button"
+          :disabled="disabled || working"
+          :aria-label="'替换照片 ' + (i + 1)"
+          @click="replacePhoto(i)"
+        >
+          <img :src="src" :alt="'照片 ' + (i + 1)" draggable="false" />
+          <span>替换</span>
+        </button>
         <div>
           <button
             type="button"
@@ -129,7 +163,7 @@ function remove(i) {
         </div>
       </div>
     </div>
-    <label class="upload" v-if="files.length < 5"
+    <label class="upload" v-show="files.length < limit"
       ><Camera />{{
         working
           ? "正在处理照片…"
@@ -139,8 +173,10 @@ function remove(i) {
               ? "继续添加照片"
               : "拍照或上传照片"
       }}
-      · {{ files.length }}/5
+      · {{ files.length }}/{{ limit }}
       <input
+        ref="input"
+        @cancel="resetPicker"
         type="file"
         multiple
         accept="image/jpeg,image/png"
@@ -174,6 +210,25 @@ function remove(i) {
   padding: 7px;
   width: 32px;
 }
+.thumbs .replacePhoto {
+  position: relative;
+  width: 100%;
+  display: block;
+  padding: 0;
+}
+.replacePhoto span {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  background: #000a;
+  color: white;
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 4px;
+}
+.upload:focus-within {
+  outline: 2px solid var(--pine);
+}
 .thumbs svg,
 .upload svg {
   width: 16px;
@@ -185,5 +240,22 @@ function remove(i) {
   font-size: 13px;
   display: flex;
   gap: 6px;
+}
+.picker:not(.compact):has(.thumbs) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.picker:not(.compact) .thumbs + .upload {
+  flex: 1;
+  min-width: 104px;
+  max-width: 150px;
+  flex-direction: column;
+  gap: 6px;
+  text-align: center;
+  min-height: 96px;
+}
+.picker .error {
+  flex-basis: 100%;
 }
 </style>

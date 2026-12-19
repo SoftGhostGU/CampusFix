@@ -1,3 +1,4 @@
+SET NAMES utf8mb4;
 CREATE TABLE IF NOT EXISTS users (
  id BIGINT PRIMARY KEY AUTO_INCREMENT,username VARCHAR(50) UNIQUE NOT NULL,password_hash VARCHAR(100) NOT NULL,
  name VARCHAR(40) NOT NULL,role VARCHAR(10) NOT NULL,phone VARCHAR(11),email VARCHAR(120)
@@ -31,8 +32,51 @@ CREATE TABLE IF NOT EXISTS order_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT,order
  action VARCHAR(20),note VARCHAR(550),created_at DATETIME DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(order_id) REFERENCES repair_orders(id),FOREIGN KEY(operator_id) REFERENCES users(id));
 CREATE TABLE IF NOT EXISTS order_reviews(order_id BIGINT PRIMARY KEY,reviewer_id BIGINT NOT NULL,rating INT NOT NULL CHECK(rating between 1 and 5),
  content VARCHAR(300),created_at DATETIME DEFAULT CURRENT_TIMESTAMP, FOREIGN KEY(order_id) REFERENCES repair_orders(id),FOREIGN KEY(reviewer_id) REFERENCES users(id));
+CREATE TABLE IF NOT EXISTS repair_links (
+ parent_id BIGINT PRIMARY KEY,child_id BIGINT NOT NULL UNIQUE,
+ FOREIGN KEY(parent_id) REFERENCES repair_orders(id),FOREIGN KEY(child_id) REFERENCES repair_orders(id)
+);
+CREATE TABLE IF NOT EXISTS repair_dictionary (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,kind VARCHAR(12) NOT NULL,label VARCHAR(32) NOT NULL,
+ enabled BOOLEAN NOT NULL DEFAULT TRUE,UNIQUE(kind,label)
+);
+INSERT IGNORE INTO repair_dictionary(kind,label) VALUES
+ ('category','水暖'),('category','电气'),('category','门窗'),('category','家具'),('category','其他'),
+ ('building','松园 1 栋'),('building','松园 3 栋'),('building','竹园 1 栋'),('building','竹园 2 栋'),('building','明德楼');
+CREATE TABLE IF NOT EXISTS priority_rules (
+ priority CHAR(2) PRIMARY KEY,response_minutes INT NOT NULL,completion_minutes INT NOT NULL
+);
+INSERT IGNORE INTO priority_rules VALUES ('P0',15,120),('P1',120,480),('P2',1440,2880),('P3',2880,5760);
+CREATE TABLE IF NOT EXISTS staff_availability (
+ user_id BIGINT PRIMARY KEY,enabled BOOLEAN NOT NULL DEFAULT TRUE,FOREIGN KEY(user_id) REFERENCES users(id)
+);
+CREATE TABLE IF NOT EXISTS materials (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,name VARCHAR(40) UNIQUE NOT NULL,unit VARCHAR(8) NOT NULL,
+ price DECIMAL(10,2) NOT NULL CHECK(price>=0),stock INT NOT NULL DEFAULT 0 CHECK(stock>=0),
+ threshold INT NOT NULL DEFAULT 0,enabled BOOLEAN NOT NULL DEFAULT TRUE
+);
+CREATE TABLE IF NOT EXISTS inventory_records (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,material_id BIGINT NOT NULL,order_id BIGINT,operator_id BIGINT NOT NULL,
+ delta INT NOT NULL,balance INT NOT NULL,price DECIMAL(10,2) NOT NULL,created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+ FOREIGN KEY(material_id) REFERENCES materials(id),FOREIGN KEY(order_id) REFERENCES repair_orders(id),
+ FOREIGN KEY(operator_id) REFERENCES users(id),UNIQUE(order_id,material_id)
+);
+CREATE TABLE IF NOT EXISTS order_materials (
+ order_id BIGINT NOT NULL,material_id BIGINT NOT NULL,quantity INT NOT NULL,price DECIMAL(10,2) NOT NULL,
+ PRIMARY KEY(order_id,material_id),FOREIGN KEY(material_id) REFERENCES materials(id),
+ FOREIGN KEY(order_id) REFERENCES repair_orders(id)
+);
+CREATE TABLE IF NOT EXISTS operation_logs (
+ id BIGINT PRIMARY KEY AUTO_INCREMENT,operator_id BIGINT NOT NULL,module VARCHAR(24) NOT NULL,
+ action VARCHAR(32) NOT NULL,target VARCHAR(64),outcome VARCHAR(16) NOT NULL,duration_ms BIGINT NOT NULL,
+ created_at DATETIME DEFAULT CURRENT_TIMESTAMP,FOREIGN KEY(operator_id) REFERENCES users(id)
+);
 SET @hash='$2a$10$r.aMnRiU5JK6pjQND.dnsuKNCvX9xR8lSW.3L0zVGlQyHvLW9h/.K';
 INSERT IGNORE INTO users(id,username,password_hash,name,role) VALUES (1,'student01',@hash,'周同学','USER'),(2,'teacher01',@hash,'李老师','USER'),(3,'admin01',@hash,'陈师傅','ADMIN'),(4,'admin02',@hash,'林师傅','ADMIN');
+INSERT IGNORE INTO staff_availability(user_id) SELECT id FROM users WHERE role='ADMIN';
+INSERT IGNORE INTO materials(name,unit,price,stock,threshold) VALUES
+ ('水龙头','个',35,25,5),('密封胶带','卷',3,42,10),('连接软管','根',12,18,5),
+ ('LED 灯管','支',18,4,5),('门锁','套',68,9,3),('合页','副',8,16,5);
 CREATE TEMPORARY TABLE demo(id BIGINT,uid BIGINT,cat VARCHAR(20),building VARCHAR(32),room VARCHAR(20),descr VARCHAR(500),state VARCHAR(20),assignee BIGINT,dt DATETIME);
 INSERT INTO demo VALUES
 (1,1,'电气','竹园 2 栋','305','走廊感应灯不亮','PENDING',3,now() - interval 24 minute),

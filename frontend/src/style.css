@@ -426,6 +426,9 @@ textarea:focus,
   scrollbar-width: none;
 }
 .tabs button {
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
   height: 48px;
   border-bottom: 2px solid transparent;
   color: #5f686d;
@@ -541,10 +544,9 @@ textarea:focus,
 .row {
   width: 100%;
   display: grid;
-  grid-template-columns: minmax(175px, 2fr) minmax(
-      130px,
-      1.28fr
-    ) 1fr 0.9fr 1fr 86px;
+  grid-template-columns:
+    minmax(175px, 2fr) minmax(130px, 1.28fr)
+    1fr 0.9fr 1fr 86px;
   align-items: center;
   gap: 12px;
   padding: 0 16px;
@@ -641,6 +643,7 @@ textarea:focus,
   width: 14px;
   height: 14px;
 }
+.RETURNED,
 .PENDING {
   background: #fff1d9;
   color: #8b510b;
@@ -658,10 +661,9 @@ textarea:focus,
   color: #206045;
 }
 .split .row {
-  grid-template-columns: minmax(165px, 1.6fr) minmax(
-      110px,
-      1.13fr
-    ) 85px 75px 105px;
+  grid-template-columns:
+    minmax(165px, 1.6fr) minmax(110px, 1.13fr)
+    85px 75px 105px;
   gap: 8px;
   padding: 0 12px;
 }
@@ -1280,7 +1282,8 @@ textarea:focus,
     position: static;
     order: -1;
     width: 100%;
-    height: clamp(110px, 26svh, 245px);
+    height: clamp(120px, 16svh, 150px);
+    flex-shrink: 0;
     object-position: 50% 57%;
   }
   .login > section {
@@ -1508,7 +1511,7 @@ textarea:focus,
 }
 @media (max-height: 700px) and (max-width: 760px) {
   .login > figure {
-    height: 20svh;
+    height: 120px;
   }
   .login > section {
     gap: 13px;
@@ -1527,12 +1530,6 @@ textarea:focus,
   width: 100%;
   object-fit: cover;
   object-position: inherit;
-}
-@media (min-width: 961px) and (prefers-reduced-motion: no-preference) {
-  .login > figure img {
-    transform: translate3d(var(--dx, 0px), var(--dy, 0px), 0) scale(1.022);
-    transition: transform 0.75s cubic-bezier(0.2, 0.65, 0.24, 1);
-  }
 }
 .login label {
   display: block;
@@ -1609,8 +1606,8 @@ textarea:focus,
 .tabs button:focus-visible {
   outline-offset: -2px;
 }
-.types button[data-state="on"] svg {
-  animation: selectIcon 0.25s ease-out;
+.types button[data-state="on"] svg:nth-child(2) {
+  animation: selectIcon 0.15s ease-out;
 }
 .attachment {
   align-items: center;
@@ -1736,7 +1733,7 @@ textarea:focus,
   transition: background 0.18s;
 }
 .drawer {
-  animation: panel 0.18s ease-out;
+  animation: panel 0.2s ease-out;
 }
 .cancelAction,
 .cancelAction:hover:not(:disabled) {

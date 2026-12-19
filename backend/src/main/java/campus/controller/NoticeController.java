@@ -1,5 +1,7 @@
 package campus.controller;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import campus.domain.Actor;
 import campus.repository.UserRepository;
 import campus.service.NoticeService;
@@ -15,6 +17,7 @@ import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+@Tag(name="工单通知")
 @RestController
 @RequestMapping("/api/notices")
 public class NoticeController {
@@ -28,11 +31,19 @@ public class NoticeController {
         this.users = users;
     }
 
+    @Operation(summary="最近 30 条可见通知及已读位置")
     @GetMapping
     public List<Map<String, Object>> recent(Principal user) {
         return notices.recent(user.getName());
     }
 
+    @Operation(summary="将当前账号的可见通知标为已读，进度只增不减")
+    @PutMapping("/read")
+    public Map<String,Long> read(Principal user,@RequestParam long through) {
+        return Map.of("readThrough", notices.markRead(user.getName(),through));
+    }
+
+    @Operation(summary="订阅工单和已读变更（SSE）")
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter subscribe(Principal user, HttpSession session) {
         var emitter = new SseEmitter(600_000L);
@@ -53,6 +64,14 @@ public class NoticeController {
                 send(emitter, client, SseEmitter.event().name("order").data(Map.of(
                         "id", event.orderId(), "kind", event.kind(), "own", Long.valueOf(actor.id()).equals(event.actor()))));
             }
+        });
+    }
+
+    @TransactionalEventListener
+    public void readChanged(NoticeService.Read event) {
+        clients.forEach((emitter,client) -> {
+            if (client.actor().id() == event.userId())
+                send(emitter,client,SseEmitter.event().name("read").data(event.through()));
         });
     }
 

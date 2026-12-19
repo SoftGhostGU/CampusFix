@@ -1,5 +1,6 @@
 package campus.repository;
 
+import campus.domain.CampusLocation;
 import campus.ai.DispatchService.Job;
 import campus.ai.DispatchService.Worker;
 import campus.ai.DispatchTools.*;
@@ -16,6 +17,7 @@ public class DispatchRepository {
     private String dates(Period period) {
         return switch (period) {
             case today -> " and created_time >= curdate()";
+            case month -> " and created_time >= curdate() - interval 29 day";
             case week -> " and created_time >= curdate() - interval 6 day";
             case all -> "";
         };
@@ -25,23 +27,23 @@ public class DispatchRepository {
         String sql = "select * from (" + OrderRepository.VIEW + ") q where 1=1" + dates(scope.period());
         List<Object> args = new ArrayList<>();
         if (scope.status() == State.ACTIVE) {
-            sql += " and status in ('PENDING','ASSIGNED','IN_PROGRESS')";
+            sql += " and status in ('PENDING','RETURNED','ASSIGNED','IN_PROGRESS')";
         } else if (scope.status() != State.ALL) {
             sql += " and status=?";
             args.add(scope.status().name());
         }
         if (scope.risk()) sql += " and attention is not null";
-        if (scope.category() != Category.全部) {
+        if (!"全部".equals(scope.category())) {
             sql += " and category=?";
-            args.add(scope.category().name());
+            args.add(scope.category());
         }
         if (scope.priority() != Urgency.ALL) {
             sql += " and priority=?";
             args.add(scope.priority().name());
         }
         if (building != null) {
-            sql += " and building=?";
-            args.add(building);
+            sql += CampusLocation.isCampus(building) ? " and building like ?" : " and building=?";
+            args.add(CampusLocation.filterValue(building));
         }
         return db.query(sql + " order by priority,dueAt,id limit 21", (r,i) -> new Job(r.getLong("id"),
                 r.getString("orderNo"), r.getString("building") + " · " + r.getString("room"),
@@ -55,7 +57,7 @@ public class DispatchRepository {
                 count(o.completed_at) finished,round(avg(timestampdiff(minute,o.created_time,o.completed_at))/60,1) hoursAvg,
                 round(avg(r.rating),1) rating
                 from users u left join repair_orders o on o.assignee_id=u.id
-                left join order_reviews r on r.order_id=o.id where u.role='ADMIN'
+                left join order_reviews r on r.order_id=o.id where u.role='ADMIN' and exists(select 1 from staff_availability s where s.user_id=u.id and s.enabled)
                 group by u.id,u.name order by active,u.id
                 """, (r,i) -> new Worker(r.getLong(1),r.getString(2),r.getInt(3),r.getInt(4),
                 r.getObject(5,Double.class),r.getObject(6,Double.class)));

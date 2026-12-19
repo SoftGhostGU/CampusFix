@@ -13,19 +13,14 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public class OrderRepository {
-    // Keep the existing API aliases, including orderNo and hasImage.
-    static final String VIEW = """
-            select detail.*,
+    private static final String ATTENTION = """
                 case when status in ('PENDING','ASSIGNED','IN_PROGRESS') then
                     case when now() >= dueAt then 'overdue'
                          when timestampdiff(second,now(),dueAt) <= targetMinutes * 12 then 'soon'
                     end
                 end attention
-            from (
-            select o.*, concat('BX',date_format(o.created_time,'%Y%m%d'),'-',
-                   lpad(o.id,greatest(4,length(o.id)),'0')) orderNo,
-                   a.name assignee,u.name reporter,r.rating,r.content,
-                   exists(select 1 from order_images i where i.order_id=o.id) hasImage,
+            """;
+    private static final String DEADLINES = """
                    coalesce(t.priority,'P2') priority,
                    if(o.status in ('PENDING','ASSIGNED'),coalesce(t.response_minutes,1440),
                         coalesce(t.completion_minutes,2880)) targetMinutes,
@@ -33,7 +28,27 @@ public class OrderRepository {
                         coalesce(t.completion_minutes,2880)),o.created_time) dueAt,
                    timestampadd(minute,coalesce(t.response_minutes,1440),o.created_time) respondBy,
                    timestampadd(minute,coalesce(t.completion_minutes,2880),o.created_time) finishBy
+            """;
+    // Counts and deadline checks do not need photos, staff names or asset details.
+    static final String SUMMARY = "select detail.*, " + ATTENTION + """
+            from (select o.id,o.status,o.created_time,o.reporter_id,o.assignee_id,o.category,o.building,o.completed_at,r.rating,
+            """ + DEADLINES + """
+            from repair_orders o left join order_targets t on t.order_id=o.id
+            left join order_reviews r on r.order_id=o.id
+            ) detail
+            """;
+
+    static final String VIEW = "select detail.*, " + ATTENTION + """
+            from (
+            select o.*, concat('BX',date_format(o.created_time,'%Y%m%d'),'-',
+                   lpad(o.id,greatest(4,length(o.id)),'0')) orderNo,
+                   a.name assignee,u.name reporter,r.rating,r.content,
+                   device.code assetCode,device.name assetName,i.order_id is not null hasImage,
+            """ + DEADLINES + """
             from repair_orders o
+            left join order_images i on i.order_id=o.id
+            left join order_assets binding on binding.order_id=o.id
+            left join assets device on device.id=binding.asset_id
             left join order_targets t on t.order_id=o.id
             join users u on o.reporter_id=u.id
             left join users a on o.assignee_id=a.id
@@ -54,6 +69,14 @@ public class OrderRepository {
                 join users u on u.id=l.operator_id where l.order_id=? order by l.id desc
                 """, id)));
         result.ifPresent(order -> {
+            order.put("parentId", db.queryForList("select parent_id from repair_links where child_id=?",Long.class,id)
+                    .stream().findFirst().orElse(null));
+            order.put("childId", db.queryForList("select child_id from repair_links where parent_id=?",Long.class,id)
+                    .stream().findFirst().orElse(null));
+            if (actor.admin()) order.put("materials", db.queryForList("""
+                    select m.name,m.unit,a.quantity,a.price,a.quantity*a.price cost from order_materials a
+                    join materials m on m.id=a.material_id where a.order_id=? order by a.material_id
+                    """,id));
             var counts = db.queryForMap("""
                     select count(if(stage='before',1,null)) extra, count(if(stage='after',1,null)) finished
                     from order_photos where order_id=?
@@ -98,21 +121,44 @@ public class OrderRepository {
     }
 
     public void saveImages(long id, String stage, List<OrderImage> photos) {
+        appendImages(id, stage, photos, 0);
+    }
+
+    public void appendImages(long id, String stage, List<OrderImage> photos, int start) {
         for (int i = 0; i < photos.size(); i++) {
             var image = photos.get(i);
-            if (i == 0 && stage.equals("before")) {
+            if (start+i == 0 && stage.equals("before")) {
                 db.update("insert into order_images(order_id,mime,content) values(?,?,?)",
                         id, image.mime(), image.content());
             } else {
                 db.update("insert into order_photos(order_id,stage,position_no,mime,content) values(?,?,?,?,?)",
-                        id, stage, i, image.mime(), image.content());
+                        id, stage, start+i, image.mime(), image.content());
             }
         }
     }
 
     public void saveTargets(long id, Priority priority) {
-        db.update("insert into order_targets(order_id,priority,response_minutes,completion_minutes) values(?,?,?,?)",
-                id, priority.name(), priority.responseMinutes, priority.completionMinutes);
+        db.update("""
+                insert into order_targets(order_id,priority,response_minutes,completion_minutes)
+                select ?,priority,response_minutes,completion_minutes from priority_rules where priority=?
+                """,id,priority.name());
+    }
+
+    public boolean reserveRework(long id, int version) {
+        return db.update("""
+                update repair_orders set version=version+1 where id=? and version=? and status='COMPLETED'
+                and not exists(select 1 from repair_links where parent_id=?)
+                """,id,version,id) == 1;
+    }
+
+    public long rework(long id, String reason) {
+        db.update("""
+                insert into repair_orders(reporter_id,request_id,category,building,room,description,status)
+                select reporter_id,uuid(),category,building,room,?,'PENDING' from repair_orders where id=?
+                """,reason,id);
+        long child = db.queryForObject("select last_insert_id()", Long.class);
+        db.update("insert into repair_links(parent_id,child_id) values(?,?)",id,child);
+        return child;
     }
 
     public boolean update(long id, int version, OrderStatus previous, OrderStatus next,
