@@ -1,8 +1,229 @@
 # CampusFix 2.2.0
 
-华东师范大学闵行、普陀两校区的报修课程演示项目。Vue 3、Vite、Pinia、Axios、Spring Boot 3.5.4、Spring Security、Spring JDBC、MySQL 8。前端采用 shadcn-vue（New York）、Tailwind CSS 4 与 Lucide，基于 tweakcn Nature 浅色主题调整品牌色与中文字体。开发环境使用 JDK 17、Maven 3.9、Node 24 和 Chrome。
+华东师范大学闵行、普陀双校区的 JavaEE 报修课程项目。学生和教师提交图文工单，管理员审核、派单、接单和登记维修结果，报修人跟踪进度并评价。**这是独立的演示系统，学校后勤不会收到工单。**
 
-[双校区报修](#华东师范大学报修场景) · [7 分钟汇报](#课程汇报速查) · [性能与验证](#v22-后端验证与性能) · [新版工作区](#新版工作区) · [跨页面助手](#跨页面助手) · [设备与扫码](#设备档案与扫码报修) · [工程化演示](#工程化演示) · [本地启动](#windows-本地预览) · [Docker 启动](#docker-整套运行)
+**第一次运行**　[下载与安装](#下载与安装) · [Windows 一键启动](#windows-整套启动) · [macOS 与 Linux](#macos-与-linux-整套启动) · [登录并完成第一单](#登录并完成第一单) · [常见问题](#常见问题)
+
+**开发与演示**　[Windows 本地预览](#windows-本地预览) · [手动启动](#手动启动) · [可选模型配置](#密钥与向量服务) · [双校区场景](#华东师范大学报修场景) · [课程汇报](#课程汇报速查) · [性能验证](#v22-后端验证与性能) · [工程化演示](#工程化演示) · [助手](#跨页面助手)
+
+## 下载与安装
+
+只需要本仓库。无需下载课程目录、单独复制数据库、获取作者的 `.env` 或申请模型密钥。首次构建需要联网下载 Maven 依赖、npm 依赖和所选环境的镜像。
+
+| 选择一种方式 | 适用情况 | 除通用工具外还需安装 | 登录地址 |
+| --- | --- | --- | --- |
+| [Windows 整套启动](#windows-整套启动) | 第一次体验，推荐 | Docker Desktop | [8080](http://127.0.0.1:8080/login) |
+| [macOS 与 Linux 整套启动](#macos-与-linux-整套启动) | 希望运行相同的五个服务 | Docker 和 Compose | [8080](http://127.0.0.1:8080/login) |
+| [Windows 本地预览](#windows-本地预览) | 没有 Docker，需要热更新 | MySQL Server 8 | [5173](http://127.0.0.1:5173/login) |
+| [手动启动](#手动启动) | 已有本地 MySQL，需要分开调试 | MySQL Server 8 和命令行客户端 | [5173](http://127.0.0.1:5173/login) |
+
+### 先装通用工具
+
+Docker 方案也要在本机编译。仓库没有提交 `backend/target` 和 `frontend/dist`，直接执行 `docker compose up` 无法启动整套应用。
+
+| 下载 | 选择与用途 | 安装后检查 |
+| --- | --- | --- |
+| [JDK 17](https://adoptium.net/temurin/releases/?version=17) | 选 JDK，包含编译器。把 `JAVA_HOME` 指向 JDK 根目录，把其 `bin` 加入 PATH | `java -version`、`javac -version` |
+| [Apache Maven 3.9.x](https://maven.apache.org/download.cgi) | 下载 Binary 压缩包，解压后将 Maven 的 `bin` 加入 PATH | `mvn -v`，同时检查它实际使用的 JDK |
+| [Node.js 24](https://nodejs.org/en/download) | 安装 Node 和随附的 npm。无需全局安装 Vue 或 Vite | `node -v`、`npm -v` |
+| [Git](https://git-scm.com/downloads) | 使用 ZIP 下载可跳过 | `git --version` |
+| [Chrome](https://www.google.com/chrome/) 或现代浏览器 | 日常体验任选。项目浏览器测试指定 Chrome | 能打开登录页 |
+
+按上表选好启动方式后，再装以下对应工具。安装完请重新打开终端。
+
+- **Docker**　Windows 或 macOS 使用 [Docker Desktop](https://www.docker.com/products/docker-desktop/)，启动引擎并使用 Linux 容器。Linux 可安装 Docker Engine 和 [Compose 插件](https://docs.docker.com/compose/install/)。`docker version` 应能显示服务端，`docker compose version` 应能返回版本。无需另装 MySQL、Redis、Qdrant 或 Nginx。
+- **本地 MySQL**　下载 [MySQL Community Server 8.4](https://dev.mysql.com/downloads/mysql/8.4.html)，把安装目录的 `bin` 加入 PATH。执行 `mysqld --version` 和 `mysql --version` 检查。只安装 Workbench 无法提供数据库服务。
+
+### 获取源代码
+
+在准备存放项目的目录打开终端，执行以下命令。
+
+```sh
+git clone https://github.com/SoftGhostGU/CampusFix.git
+cd CampusFix
+```
+
+也可以从 [GitHub 仓库](https://github.com/SoftGhostGU/CampusFix) 选择 **Code → Download ZIP**，解压并进入 `CampusFix-main`。若仓库需要授权，先使用有访问权限的 GitHub 账号。**下文的仓库根目录**指能同时看到 `backend/`、`frontend/`、`database/`、`stack.ps1` 和 `compose.app.yaml` 的这一层。所有启动命令都从这里开始。
+
+## Windows 整套启动
+
+打开 Docker Desktop，等引擎就绪。在仓库根目录打开 PowerShell，运行以下命令。脚本策略参数只对这一次 PowerShell 进程生效，请先确认使用的是可信仓库中的脚本。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\stack.ps1
+```
+
+[stack.ps1](stack.ps1) 在宿主机执行 Maven 打包和 Vite 构建，再通过 [compose.app.yaml](compose.app.yaml) 启动 MySQL、Redis、Qdrant、Spring Boot 和 Nginx。脚本会等待 `/api/auth/csrf` 响应。看到登录网址后打开 [http://127.0.0.1:8080/login](http://127.0.0.1:8080/login)，跳到[第一单](#登录并完成第一单)。
+
+- **端口被占用**　启动前在当前 PowerShell 设置 `$env:CAMPUS_WEB_PORT='8088'`，再运行脚本，浏览器改用 `http://127.0.0.1:8088/login`。
+- **查看状态**　打开 Docker Desktop 的 Containers，找到 `campusfix-app`，查看 `backend` 的 Logs。也可以执行 `docker ps`。脚本运行时注入数据库与向量服务口令，直接在新终端运行裸 Compose 命令可能提示缺少变量。
+- **停止并保留数据**　执行下面的命令。下次重新运行启动命令即可。首次生成的加密凭据在 `%LOCALAPPDATA%\CampusFix\compose.xml`，请与数据卷一同保留，使用原 Windows 用户再次启动。
+
+```powershell
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\stack.ps1 -Down
+```
+
+## macOS 与 Linux 整套启动
+
+用 Bash 或 Zsh 在仓库根目录执行。首次运行若还没有 `.env`，下列命令会用 Node 在本机生成两个独立的随机口令。已有文件不会被覆盖。若已有文件仅配置了模型，请自行在其中补充 `CAMPUS_DB_SECRET` 和 `CAMPUS_VECTOR_KEY` 两行，使用不同的随机值，已有数据卷沿用原值。
+
+```sh
+if [ ! -e .env ]; then
+  (umask 077
+   node -e 'for (const k of ["CAMPUS_DB_SECRET","CAMPUS_VECTOR_KEY"]) console.log(k+"="+require("node:crypto").randomBytes(32).toString("hex"))' > .env)
+fi
+mvn -B -f backend/pom.xml package &&
+  (cd frontend && npm ci && npm run build) &&
+  docker compose -f compose.app.yaml up -d
+```
+
+以下命令分别检查容器、后端日志和接口。首次启动会初始化数据库，等待后端出现 `Started Application` 后再检查接口。若设置了 `CAMPUS_WEB_PORT`，请同步修改访问地址。
+
+```sh
+docker compose -f compose.app.yaml ps
+docker compose -f compose.app.yaml logs --tail=80 backend
+curl -fsS http://127.0.0.1:8080/api/auth/csrf
+```
+
+接口返回含令牌的 JSON 即可打开 [登录页](http://127.0.0.1:8080/login)。不要分享令牌、`.env` 或完整的容器环境。停止后保留数据卷，下次无需重复生成口令。在源码与构建产物未变时可直接执行第二条命令。
+
+```sh
+# 停止
+docker compose -f compose.app.yaml down
+# 下次启动
+docker compose -f compose.app.yaml up -d
+```
+
+## 登录并完成第一单
+
+**以下演示账号的初始密码均为 `CampusFix2026`。** 用普通窗口登录学生、无痕窗口登录管理员，两个窗口访问同一个启动地址。两个普通标签页会共享登录状态。
+
+| 身份 | 账号 | 可以体验的操作 |
+| --- | --- | --- |
+| 学生 | `student01` | 提交、撤回、补充资料、查看个人进度、评价和返修 |
+| 教师 | `teacher01` | 与学生同属普通用户，只能查看本人的工单 |
+| 管理员兼维修人 | `admin01`（陈师傅）、`admin02`（林师傅） | 审核、派单、处理本人接到的工单、查看统计和维护基础数据 |
+
+1. **学生提交**　打开「我的报修 → 我要报修」，选择闵行校区、剑川路 6 号楼，房间填「3层东盥洗室」，选择水暖，描述填「洗手池排水时接口持续滴水」。上传仓库自带的 [sink.jpg](database/fixtures/sink.jpg)，点击「提交工单」，记下工单号。看到「待派单」即提交成功。
+2. **管理员派单**　用 `admin01` 在「维修工单」按工单号搜索，打开详情，指派给陈师傅，点击「确认派单」。此时为「待接单」。如果派给了林师傅，后续要切换至 `admin02`。
+3. **处理人完工**　点击「确认接单」，状态变为「维修中」。填写「已更换排水管密封圈，放水测试后未再滴水」，可选填领用材料和完工照片，点击「确认完成维修」。若在维修中筛选下操作，当前详情会提示已移出，按「查看下一单」继续。
+4. **学生评价**　回到本人详情，核对处理人和维修结果，选 1–5 星，按需写意见并点击「提交评价」。页面会在原位置展示评分与意见。若故障重现，可从已完成工单申请返修，保留原记录。
+5. **管理员核验**　进入「维修统计」，选包含今天的日期范围和刚才的楼栋，点击水暖类型查看对应工单。演示库已有样例，核对时以自己的工单号为准。
+
+[手机报修](docs/assets/ecnu-form.png) · [管理端分栏](docs/assets/workspace-dispatch.png) · [学生评价](docs/assets/ecnu-review.png) · [统计页](docs/assets/workspace-stats.png)
+
+新报修必传 **1–5 张 JPG 或 PNG**，每张最多 5 MiB、2500 万像素。断网后留在当前页点击「重试上传」，有效期内已成功的照片会跳过。刷新或关闭页面会丢失尚未提交的草稿。
+
+> **使用范围**　以上方式都供本机演示。`127.0.0.1` 在手机或同学电脑上指向他们自己的设备。其他人可以下载仓库独立运行，各自拥有独立数据库。若要多人共享同一部署，请先替换公开演示账号和口令，另行配置 HTTPS、访问控制、备份及隐私保护。请勿直接把演示服务映射到公网。手机布局可先用桌面浏览器的设备模拟查看。
+
+### 第一单之后还能做什么
+
+| 想完成的操作 | 在哪里做 |
+| --- | --- |
+| 补充资料或撤回 | 报修人打开「我的报修」。待补充时按退回原因补充说明或照片并重新提交。待派单和待补充阶段可撤回 |
+| 修改个人资料 | 打开个人中心修改姓名、手机号或邮箱。有更改后才可保存，失败时保留输入 |
+| 按设备发起报修 | 在新报修页关联设备编号 `WT-005`，核对自动带入的位置和类型。管理员可在「设备档案」查询历史记录和材料费用 |
+| 管理库存 | 管理员进入「物资库存」查看余量、登记入库，维修完工时填写实际领用量。库存不足时修正数量再提交 |
+| 维护地点和处理人 | 管理员在「系统管理」维护基础字典、人员可用状态和维修时限。修改会影响后续业务，请在独立演示库体验 |
+| 使用助手 | 学生从顶栏、管理员从侧栏打开「助手」。可先点「我的报修记录」或「推荐派单方案」。识图和模型生成需要[单独配置](#密钥与向量服务) |
+| 验证数据是否保留 | 记下工单号，按原方式停止并重新启动，使用原账号登录并搜索该工单。Docker 停止时保留数据卷 |
+
+## Windows 本地预览
+
+不使用 Docker 时，先按[下载与安装](#下载与安装)准备 JDK、Maven、Node 和 MySQL Server。打开 PowerShell，确认端口 3357、8717、5173 未被其他应用占用。在仓库根目录运行以下命令。
+
+```powershell
+Get-Command mysqld.exe, mvn.cmd, node.exe, npm.cmd
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\preview.ps1
+```
+
+[preview.ps1](preview.ps1) 创建独立的 MySQL 数据目录，使用 3357 端口。它会在后台启动 Spring Boot 和 Vite，首次安装前端依赖。脚本打印网址时后端可能还在下载依赖，等下列接口返回 JSON 后再打开 [5173 登录页](http://127.0.0.1:5173/login)，按[第一单](#登录并完成第一单)操作。
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:5173/api/auth/csrf
+Get-Content "$env:LOCALAPPDATA\CampusFix\server.log" -Tail 30
+```
+
+- 数据和加密凭据位于 `%LOCALAPPDATA%\CampusFix\mysql`、`local.xml`。日志包括 `server.log`、`server-error.log` 和 `vite.log`。不需要操作系统中原有的 MySQL 库。
+- 关闭浏览器或 PowerShell 不会停止后台服务。脚本会跳过已监听的端口，修改后端配置后需先停止旧后端，再重新运行脚本。若希望用 Ctrl+C 管理服务，建议选下面的手动方式。
+- **停止预览**　运行下列只读命令核对监听端口、进程和命令行。只在确认属于本次预览后，在任务管理器的「详细信息」按 PID 结束 5173 对应的 Vite 和 8717 对应的 `campus.Application`。不要关闭其他 Java、Node 或数据库进程。
+
+```powershell
+Get-NetTCPConnection -State Listen -LocalPort 5173,8717,3357 |
+  ForEach-Object { Get-CimInstance Win32_Process -Filter "ProcessId=$($_.OwningProcess)" } |
+  Select-Object ProcessId, Name, CommandLine
+```
+
+若也要停止 3357 的专用 MySQL，先确认该进程的数据目录为当前用户的 `CampusFix\mysql`，再以启动预览的同一 Windows 用户执行。命令使用本地加密凭据请求正常关闭数据库，不会删库。
+
+```powershell
+$key = Import-Clixml "$env:LOCALAPPDATA\CampusFix\local.xml"
+$previousPassword = $env:MYSQL_PWD
+try {
+  $env:MYSQL_PWD = [Net.NetworkCredential]::new('', $key.root).Password
+  mysqladmin.exe --no-defaults --protocol=TCP -h 127.0.0.1 -P 3357 -u root shutdown
+} finally {
+  $env:MYSQL_PWD = $previousPassword
+}
+```
+
+## 手动启动
+
+适合使用自己的本地 MySQL 和两个前台终端调试。以下示例使用 `127.0.0.1:3306`，与预览脚本的 3357 相互独立。先启动自己的 MySQL 服务。请选一个全新的专用数据库，不要指向其他项目的库。
+
+**第一步　在 MySQL 中建库和账号。** 使用有建库权限的账号，例如 `mysql -u root -p`。把示例口令替换为本机生成的独立强口令，首次执行一次即可。已有 CampusFix 库请先备份，跳过建库并使用原有凭据。
+
+```sql
+CREATE DATABASE campusfix CHARACTER SET utf8mb4;
+CREATE USER 'campusfix'@'127.0.0.1' IDENTIFIED BY '替换为你的随机口令';
+GRANT ALL PRIVILEGES ON campusfix.* TO 'campusfix'@'127.0.0.1';
+```
+
+**第二步　配置并启动后端。** 在仓库根目录新建 `.env`，或编辑已有文件，保留其他配置。下面的密码必须与建库时一致。示例连接参数仅限本机开发。
+
+```dotenv
+DB_URL=jdbc:mysql://127.0.0.1:3306/campusfix?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true&allowPublicKeyRetrieval=true&sslMode=DISABLED
+DB_USER=campusfix
+DB_PASSWORD=替换为你的随机口令
+```
+
+在终端 A 执行以下命令，保持进程运行。Spring Boot 从 `backend` 的上一级读取 `.env`，同名系统环境变量优先。
+
+```sh
+cd backend
+mvn clean spring-boot:run
+```
+
+后端默认监听 `127.0.0.1:8717`。看到 `Started Application` 后，可以直接打开 [后端就绪检查](http://127.0.0.1:8717/api/auth/csrf)。首次运行由 Flyway 自动执行 [V1 基线](database/init.sql) 和 [V2–V6 迁移](database/migration)，创建表、演示账号和样例。**不必手动导入 SQL。** 已有库可用 `SELECT version, description, success FROM flyway_schema_history ORDER BY installed_rank;` 检查迁移结果。
+
+**第三步　启动前端。** 在仓库根目录另开终端 B，运行以下命令。若 PowerShell 限制 `npm.ps1`，请改用 `npm.cmd`。
+
+```sh
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 [5173 登录页](http://127.0.0.1:5173/login)。Vite 将 `/api` 代理到 8717。日常启动可跳过 `npm ci`，依赖锁文件变化后再执行。停止时在终端 B 和 A 分别按 Ctrl+C，自己的 MySQL 由原有方式管理。
+
+## 常见问题
+
+| 现象 | 排查顺序 |
+| --- | --- |
+| 找不到 `mvn`、`javac`、`node` 或 `mysqld` | 检查 PATH，重开终端。`mvn -v` 的 Java 路径应指向 JDK。Windows 可用 `Get-Command mvn.cmd, javac.exe, node.exe` 检查 |
+| Docker 提示缺少变量、缺少 JAR，或只启动了向量库 | 整套服务使用 `compose.app.yaml`。默认的 `compose.yaml` 仅用于可选向量服务。Windows 运行 `stack.ps1`，其他系统按上文先配置两个口令并完成构建 |
+| 构建下载失败 | 检查本机是否能访问 Maven Central、npm 和容器镜像仓库。保留锁文件，恢复网络后重跑对应步骤 |
+| 登录页能打开，但接口返回 502 或连接失败 | 先查同一地址的 `/api/auth/csrf`，再看后端日志和 MySQL 状态。5173 是 Vite，8080 是 Nginx，8717 仅提供 API。`/api/ops/health` 需要管理员登录 |
+| 手动启动提示数据库连接失败 | 用 `mysql -h 127.0.0.1 -P 3306 -u campusfix -p campusfix` 验证账号，检查 `DB_URL` 与环境变量。预览脚本与手动模式共用根目录 `.env`，切回预览前要移开手动模式的 `DB_URL`、`DB_USER` 和 `DB_PASSWORD` 配置 |
+| 换了启动方式后找不到之前的工单 | 预览数据库、手动建库和 Docker 数据卷各自独立。切回原地址、原账号及原数据源。不要为解决登录问题删除数据卷或加密凭据 |
+| 两个窗口身份一起改变 / 无法接单 | 同一浏览器的普通窗口共享会话。使用普通窗口和无痕窗口，确认当前登录人正是被指派人 |
+| AI 不可用 | 基本流程无需密钥。需要模型时按[配置说明](#密钥与向量服务)使用自己的令牌并重启后端。不要将密钥发给其他人 |
+
+### 更新与切换运行方式
+
+先停止当前实例并备份重要数据。Git 用户在仓库根目录执行 `git pull --ff-only`，ZIP 用户重新下载并保留本机配置。若 `frontend/package-lock.json` 变化，先在 `frontend` 执行 `npm ci` 再回到根目录。按原方式重新构建和启动，Flyway 会应用新迁移。Compose 只读挂载构建产物，运行中请勿清理 `backend/target` 或 `frontend/dist`。执行 `down` 时不要加 `-v`，它会删除项目数据卷。
+
+只接入自备 Redis 时，可在后端环境设置 `CAMPUS_REDIS=true`、`CAMPUS_REDIS_HOST`、`CAMPUS_REDIS_PORT` 和可选的 `CAMPUS_REDIS_PASSWORD`。请使用专用 Redis 7 实例。启用后会话依赖该服务，关闭开关并重启可恢复单机模式，需要重新登录。
 
 ## 华东师范大学报修场景
 
@@ -177,7 +398,7 @@ v1.8 将一台设备与历次报修关联起来。管理员在「设备档案」
 
 | 入口 | 读法 |
 | --- | --- |
-| [Swagger UI](http://127.0.0.1:5173/api/swagger-ui.html) | 41 项业务操作按职责分组，列出工单筛选字段、图片表单、版本冲突与错误结构。文档仅供查看。登录与退出由 Spring Security 处理，流程见文档顶部 |
+| [Swagger UI](http://127.0.0.1:5173/api/swagger-ui.html) | 业务操作按职责分组，列出工单筛选字段、图片表单、版本冲突与错误结构。文档仅供查看。登录与退出由 Spring Security 处理，流程见文档顶部 |
 | [运行摘要](http://127.0.0.1:5173/api/ops/campus) | [CampusEndpoint](backend/src/main/java/campus/config/CampusEndpoint.java) 按当前实例启动后的 HTTP 计时数据汇总匹配到的业务 API。排除文档、监控和通知长连接。4xx 单列，5xx 占比为 `serverErrorPercent`，`meanMs` 是平均耗时 |
 | [数据访问计时](http://127.0.0.1:5173/api/ops/metrics/campus.repository.duration) | [RepositoryMetrics](backend/src/main/java/campus/config/RepositoryMetrics.java) 统计一次 Repository 方法调用，可能包含多条 SQL。运行摘要按平均耗时列出前十项，`maxMs` 为 Micrometer 时间窗口内最大值。达到 300 ms 时累加 `slowCalls` 并记录方法名和耗时，可用 `CAMPUS_SLOW_QUERY_MS` 调整阈值。定位具体语句再看执行计划 |
 | [服务健康](http://127.0.0.1:5173/api/ops/health) | 查看数据库和已启用的 Redis 健康状态。运行指标按实例统计，重启后重新累计 |
@@ -192,7 +413,7 @@ v1.8 将一台设备与历次报修关联起来。管理员在「设备档案」
 
 ## 工程化演示
 
-v1.9 保留单机预览，另提供带 Redis 和 Qdrant 的 Docker 运行方式。以下链接以本地预览为例，登录管理员账号后可从「系统管理」进入。
+项目保留单机预览，另提供带 Redis 和 Qdrant 的 Docker 运行方式。以下链接以本地预览为例，登录管理员账号后可从「系统管理」进入。
 
 | 技术 | 可展示的行为 | 代码与入口 |
 | --- | --- | --- |
@@ -308,36 +529,17 @@ flowchart LR
 
 ### 密钥与向量服务
 
-将项目根目录的 [配置示例](.env.example) 复制为同目录下的 `.env`（已有文件请保留），写入一行 `ECNU_API_KEY=你的个人令牌`，无需引号。后端从 `backend` 目录启动时自动读取该文件，同名环境变量优先。修改后重启后端。未配置时仍可使用普通工单功能。
+将项目根目录的 [配置示例](.env.example) 复制为同目录下的 `.env`（已有文件请保留并编辑），写入一行 `ECNU_API_KEY=你的个人令牌`，无需引号。后端从 `backend` 目录启动时自动读取该文件，同名环境变量优先。修改后重启后端。未配置时仍可使用普通工单功能。
 
 `.env` 保存明文密钥，已由 Git 忽略。请勿将它放入前端、共享压缩包或提交材料。个人令牌仅供本人开发和演示，详见[校方开发者协议](https://developer.ecnu.edu.cn/vitepress/llm/tos.html)。
 
-要启用 Qdrant，先启动 Docker Desktop，运行 `./vectors.ps1`，再启动后端。服务只向本机开放 6333，凭据保存在同目录的 vector.xml。向量存储在独立 Docker 卷中，检索时仅匹配当前候选集。手动启动后端可设置 `CAMPUS_QDRANT=true` 和 `CAMPUS_VECTOR_KEY`。未配置 Qdrant 时无需 Docker。
-
-## Windows 本地预览
-
-在项目目录用 PowerShell 运行 `./preview.ps1`。需要 PATH 中有 node、npm、mvn 和 MySQL 8 的 mysqld。脚本会在当前用户的 `%LOCALAPPDATA%\CampusFix` 创建独立的数据目录和 Windows 加密凭据，使用本机 3357、8717、5173 端口。首次下载依赖及启动可能稍慢，服务日志在同目录。它不修改系统 MySQL 的数据。
-
-打开 [登录页](http://127.0.0.1:5173/login)。学生 student01、教师 teacher01、管理员 admin01（陈师傅）和 admin02（林师傅）使用本地演示密码 `CampusFix2026`。请勿把这些账号或本地服务暴露到公网。使用普通窗口和无痕窗口分别登录学生与管理员，避免共用会话。
-
-## Docker 整套运行
-
-Windows 需有 Docker Desktop、JDK 17、Maven、Node 和 npm。先在项目根目录运行 `./stack.ps1`。脚本会在宿主机执行 Maven 打包和前端构建，再用 [Compose](compose.app.yaml) 启动 Nginx、Spring Boot、MySQL 8.4、Redis 7 和 Qdrant。首次启动会下载镜像。[访问 Docker 版](http://127.0.0.1:8080/login)，演示账号与本地预览相同，数据卷独立。
-
-- 使用 `./stack.ps1 -Down` 停止服务，保留数据库和其他卷。端口冲突时可先设置 `$env:CAMPUS_WEB_PORT='8088'`。
-- 本地生成的数据库和向量服务口令由 Windows 加密保存在 `%LOCALAPPDATA%/CampusFix/compose.xml`。已有数据卷时请保留该文件。Compose 从本机环境或项目根目录 `.env` 接收可选的 `ECNU_API_KEY`。请勿分享容器环境、完整 Compose 展开结果或个人密钥。
-- 只有 Nginx 对本机开放端口，各依赖通过容器网络访问。前后端使用只读构建产物挂载。切换启动模式前先停止 Docker 版，以免清理构建目录时影响正在运行的容器。
-- 只接入自备 Redis 时，可在本地后端环境设置 `CAMPUS_REDIS=true`、`CAMPUS_REDIS_HOST`、`CAMPUS_REDIS_PORT` 和可选的 `CAMPUS_REDIS_PASSWORD`。请使用专用的可信 Redis 7 实例。启用后会话依赖该服务，关闭此开关并重启可恢复单机模式，需要重新登录。
-
-## 手动启动
-
-1. 新建独立的 MySQL 8 数据库 campusfix 与有建表、创建索引、临时表、读写权限的专用账号。不要指向已有业务库。
-2. 在 backend 设置 DB_URL、DB_USER、DB_PASSWORD 环境变量，然后运行 `mvn clean spring-boot:run`。连接串示例为 `jdbc:mysql://127.0.0.1:3306/campusfix?connectionTimeZone=%2B08:00&forceConnectionTimeZoneToSession=true`。首次启动由 Flyway 执行打包后的 `database/init.sql`、`database/migration/V2__asset_register.sql`、`database/migration/V3__queue_and_notice_reads.sql`、`database/migration/V4__ecnu_locations.sql`、`database/migration/V5__ecnu_buildings.sql` 和 `database/migration/V6__report_uploads.sql`。已有 CampusFix 库建议先备份，首次接管会登记版本 0 并执行兼容旧库的迁移。可查询 `flyway_schema_history` 查看结果。后续变更请新增版本脚本。
-3. 在 frontend 运行 `npm ci`、`npm run dev`。Vite 把 /api 代理给本机 8717。生产构建用 `npm run build`。
+要启用 Qdrant，先启动 Docker Desktop，运行 `./vectors.ps1`，再启动后端。服务只向本机开放 6333，凭据保存在 `%LOCALAPPDATA%\CampusFix\vector.xml`。向量存储在独立 Docker 卷中，检索时仅匹配当前候选集。手动启动后端可设置 `CAMPUS_QDRANT=true` 和 `CAMPUS_VECTOR_KEY`。未配置 Qdrant 时无需 Docker。
 
 ## 演示与验证
 
 学生选择水暖、闵行校区、剑川路6号楼、3层东盥洗室，填写“洗手池下方漏水，排水时接口处有水滴落。”并上传 database/fixtures/sink.jpg。管理员点击新工单通知，派给自己、接单、填写结果并按需附完工照片。学生在自动更新的详情页对照照片并提交星级与意见。管理员在统计页点选楼栋和故障类型即可回到对应队列。照片由后端鉴权后读取，随工单写入 MySQL。历史列表种子只提供文本与日志。
+
+以下测试供开发者使用，普通体验无需执行。
 
 在 backend 执行 `mvn test` 可运行独立的 Java 单元测试，无需连接数据库。使用单独的演示库启动前后端后，在 frontend 执行 `npx playwright test`。浏览器测试需要 Chrome 和初始演示账号，会真实创建工单、撤回、评价、保存资料、新建并停用字典项、采购和领用物资。请使用隔离库。若后端使用非默认端口，启动 Vite 前将 CAMPUS_API 设为后端地址，运行测试前将 CAMPUS_URL 设为前端地址。设置 CAPTURE 为指定目录可保存验收截图和导出样本。
 
